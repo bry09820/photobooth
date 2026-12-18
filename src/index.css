@@ -1,0 +1,105 @@
+@import url('https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=DM+Mono:wght@400;500&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500;1,9..144,600&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-mono: 'DM Mono', 'Courier New', monospace;
+  --font-note: 'Caveat', 'Segoe Print', cursive;
+  --color-ink: #30252b;
+  --color-muted: #66505b;
+  --color-paper: #fff3df;
+  --color-petal: #f5c9d5;
+  --color-rose: #94415a;
+  --color-skybooth: #d2e3ee;
+  --ease-spring: cubic-bezier(.23, 1.45, .44, 1);
+}
+
+@keyframes curtain {
+  0%, 100% { transform: skewX(0deg); }
+  50% { transform: skewX(1deg); }
+}
+
+@keyframes boots {
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(4deg); }
+}
+
+@keyframes print {
+  0% { transform: translateY(-105%); }
+  64% { transform: translateY(2px); }
+  77% { transform: translateY(-5px); }
+  89% { transform: translateY(1px); }
+  100% { transform: translateY(0); }
+}
+
+@utility grain {
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: .24;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 150 150' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.89' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.42' filter='url(%23g)'/%3E%3C/svg%3E");
+    background-size: 150px;
+  }
+}
+
+@utility indicator {
+  background-color: #9fc5a9;
+  animation: indicator-switch 400ms steps(1, end) infinite;
+}
+
+@keyframes indicator-switch {
+  0% { background-color: #9fc5a9; }
+  50%, 100% { background-color: #de8aa7; }
+}
+
+@utility tap-target {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    min-width: 0;
+    min-height: 100dvh;
+    color: var(--color-ink);
+    background-color: #fbf5ed;
+    background-image: radial-gradient(#b67d852f 1px, transparent 1px);
+    background-size: 16px 16px;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+  }
+
+  #root {
+    min-height: 100dvh;
+  }
+
+  :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

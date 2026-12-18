@@ -1,0 +1,10 @@
+{
+  "description": "Create a playful vintage photobooth experience: capture a three-photo strip, reveal a keepsake note, and retake or share a charming personalized memento.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

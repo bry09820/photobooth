@@ -1,0 +1,565 @@
+import { type FilmFilterId, addCanvasGrain, drawImageWithFilter, filmFilterCss } from '@/lib/filmFilters'
+
+export const STRIP_PHOTO_ASPECT = 1.5
+export const STRIP_EXPORT_SCALE = 2
+
+export type BoothPhoto = { url: string; alt: string }
+
+export type PhotoboothLayout = 'strip' | 'collage'
+
+export type PhotoboothTemplate = {
+  id: string
+  name: string
+  layout: PhotoboothLayout
+  shotCount: 3 | 4
+  stripBg: string
+  borderColor: string
+  textColor: string
+  accentColor: string
+  defaultCaption: string
+  grainOpacity: number
+}
+
+export const PHOTOBOOTH_TEMPLATES: PhotoboothTemplate[] = [
+  {
+    id: 'pastel-retro',
+    name: 'Pastel Retro',
+    layout: 'strip',
+    shotCount: 3,
+    stripBg: '#fff3df',
+    borderColor: '#30252b',
+    textColor: '#30252b',
+    accentColor: '#94415a',
+    defaultCaption: 'little things, big love',
+    grainOpacity: 0.24,
+  },
+  {
+    id: 'monochrome',
+    name: 'Monochrome',
+    layout: 'strip',
+    shotCount: 3,
+    stripBg: '#ffffff',
+    borderColor: '#1a1a1a',
+    textColor: '#1a1a1a',
+    accentColor: '#4a4a4a',
+    defaultCaption: 'captured moments',
+    grainOpacity: 0.08,
+  },
+  {
+    id: 'black-gold',
+    name: 'Black & Gold',
+    layout: 'strip',
+    shotCount: 3,
+    stripBg: '#1c1b1f',
+    borderColor: '#c9a227',
+    textColor: '#f5e6b8',
+    accentColor: '#d4af37',
+    defaultCaption: 'golden hour',
+    grainOpacity: 0.14,
+  },
+  {
+    id: 'holiday-red',
+    name: 'Holiday Red',
+    layout: 'strip',
+    shotCount: 3,
+    stripBg: '#fff8ef',
+    borderColor: '#7a1228',
+    textColor: '#3d1218',
+    accentColor: '#9e1b32',
+    defaultCaption: 'season’s greetings',
+    grainOpacity: 0.18,
+  },
+  {
+    id: 'four-collage',
+    name: '4-Shot Collage',
+    layout: 'collage',
+    shotCount: 4,
+    stripBg: '#fff3df',
+    borderColor: '#30252b',
+    textColor: '#30252b',
+    accentColor: '#94415a',
+    defaultCaption: 'four little frames',
+    grainOpacity: 0.2,
+  },
+]
+
+export function getPhotoboothTemplate(id: string): PhotoboothTemplate {
+  return PHOTOBOOTH_TEMPLATES.find(template => template.id === id) ?? PHOTOBOOTH_TEMPLATES[0]
+}
+
+export type CameraErrorInfo = { reason: string; hint: string }
+
+const VIRTUAL_CAMERA_LABEL_RE = /droidcam|obs|virtual|snap\s*camera|mmhmm/i
+const BUILT_IN_CAMERA_LABEL_RE = /integrated|built-?in|facetime|hd webcam|internal|laptop|ir camera|acer/i
+const REAR_CAMERA_LABEL_RE = /back|rear|environment|wide|ultra/i
+
+const FLEX_VIDEO_SIZE = {
+  width: { ideal: 720, max: 1920 },
+  height: { ideal: 720, max: 1920 },
+} satisfies MediaTrackConstraints
+
+export function isVirtualCameraLabel(label: string) {
+  return VIRTUAL_CAMERA_LABEL_RE.test(label)
+}
+
+export function isVirtualCameraDevice(device: MediaDeviceInfo) {
+  return isVirtualCameraLabel(device.label)
+}
+
+export function videoInputLabel(device: MediaDeviceInfo, index: number) {
+  const trimmed = device.label.trim()
+  return trimmed || `Camera ${index + 1}`
+}
+
+export async function listVideoInputs(): Promise<MediaDeviceInfo[]> {
+  if (!navigator.mediaDevices?.enumerateDevices) return []
+  const devices = await navigator.mediaDevices.enumerateDevices()
+  return devices.filter(device => device.kind === 'videoinput')
+}
+
+export function pickPreferredVideoDeviceId(inputs: MediaDeviceInfo[]): string {
+  if (!inputs.length) return ''
+
+  const physical = inputs.filter(device => !isVirtualCameraDevice(device))
+  if (!physical.length) return ''
+
+  const labeled = physical.filter(device => device.label.trim())
+  const pool = labeled.length ? labeled : physical
+  const builtIn = pool.find(device => BUILT_IN_CAMERA_LABEL_RE.test(device.label))
+  return (builtIn ?? pool[0]).deviceId
+}
+
+export function resolveCameraDeviceId(
+  requestedId: string,
+  inputs: MediaDeviceInfo[],
+  userExplicitPick: boolean,
+): string {
+  const preferred = pickPreferredVideoDeviceId(inputs)
+  if (!requestedId) return preferred
+
+  const requested = inputs.find(device => device.deviceId === requestedId)
+  if (!requested) return preferred || requestedId
+
+  if (isVirtualCameraDevice(requested)) {
+    if (userExplicitPick) return requestedId
+    return preferred || ''
+  }
+
+  if (userExplicitPick) return requestedId
+  return preferred || requestedId
+}
+
+export function cameraConstraintsForDevice(deviceId: string): MediaStreamConstraints {
+  if (!deviceId) {
+    return {
+      video: { facingMode: { ideal: 'user' }, ...FLEX_VIDEO_SIZE },
+      audio: false,
+    }
+  }
+  return {
+    video: {
+      deviceId: { ideal: deviceId },
+      ...FLEX_VIDEO_SIZE,
+    },
+    audio: false,
+  }
+}
+
+export function requirePhysicalDeviceId(deviceId: string, inputs: MediaDeviceInfo[]): string {
+  const preferred = pickPreferredVideoDeviceId(inputs)
+  const resolved = deviceId || preferred
+  if (!resolved) {
+    throw new DOMException('No physical camera is available.', 'NotFoundError')
+  }
+
+  const device = inputs.find(entry => entry.deviceId === resolved)
+  if (!device) {
+    if (preferred) return preferred
+    throw new DOMException('The selected camera is no longer available.', 'NotFoundError')
+  }
+
+  if (isVirtualCameraDevice(device)) {
+    throw new DOMException('Virtual cameras (DroidCam, OBS, etc.) are blocked. Choose a built-in webcam.', 'NotAllowedError')
+  }
+
+  return device.deviceId
+}
+
+/** Opens exactly `deviceId` — no fallback to default/virtual cameras. */
+export async function openExactCameraStream(deviceId: string): Promise<MediaStream> {
+  if (!deviceId) throw new DOMException('No camera device selected.', 'NotFoundError')
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new DOMException('Camera API is not available.', 'NotSupportedError')
+  }
+
+  return navigator.mediaDevices.getUserMedia({
+    video: {
+      deviceId: { exact: deviceId },
+      ...FLEX_VIDEO_SIZE,
+    },
+    audio: false,
+  })
+}
+
+export function describeCameraError(error: unknown): CameraErrorInfo {
+  if (typeof window !== 'undefined' && !window.isSecureContext) {
+    return {
+      reason: 'Camera access needs a secure HTTPS page (or localhost).',
+      hint: 'Open this booth in Safari or Chrome using https:// — not plain http://.',
+    }
+  }
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    return {
+      reason: 'This browser does not expose camera APIs.',
+      hint: 'Try the latest Safari or Chrome on a phone or laptop.',
+    }
+  }
+
+  const inputsKnown = typeof navigator.mediaDevices.enumerateDevices === 'function'
+  if (error === 'no-device' || (error instanceof DOMException && error.name === 'NotFoundError')) {
+    return {
+      reason: 'No camera was found on this device.',
+      hint: inputsKnown
+        ? 'Plug in a webcam or use Upload 3 photos / sample keepsakes below.'
+        : 'Use Upload 3 photos or sample keepsakes below.',
+    }
+  }
+
+  if (error instanceof DOMException) {
+    if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
+      return {
+        reason: 'Camera permission was blocked.',
+        hint: 'In browser settings, allow camera access for this site, then refresh.',
+      }
+    }
+    if (error.name === 'NotReadableError' || error.name === 'TrackStartError') {
+      return {
+        reason: 'The camera is in use by another app or could not start.',
+        hint: 'Close other apps using the camera (Zoom, DroidCam, etc.) and try again.',
+      }
+    }
+    if (error.name === 'OverconstrainedError') {
+      return {
+        reason: 'The selected camera could not match the requested settings.',
+        hint: 'Pick a different camera from the list, or restart the booth.',
+      }
+    }
+    return {
+      reason: error.message || `Camera error (${error.name}).`,
+      hint: 'Reload in Safari or Chrome over HTTPS, or use the upload fallback.',
+    }
+  }
+
+  if (error instanceof Error && error.message) {
+    return {
+      reason: error.message,
+      hint: 'Reload in Safari or Chrome over HTTPS, or use the upload fallback.',
+    }
+  }
+
+  return {
+    reason: 'Something went wrong starting the camera.',
+    hint: 'Open in Safari or Chrome over HTTPS, allow camera access, or upload photos instead.',
+  }
+}
+
+export function streamUsesFrontCamera(stream: MediaStream | null | undefined): boolean {
+  const track = stream?.getVideoTracks()[0]
+  if (!track) return true
+
+  const facing = track.getSettings().facingMode
+  if (facing === 'environment') return false
+  if (facing === 'user') return true
+
+  const label = track.label.toLowerCase()
+  if (REAR_CAMERA_LABEL_RE.test(label)) return false
+  return true
+}
+
+export function stopMediaStream(stream: MediaStream | null | undefined) {
+  stream?.getTracks().forEach(track => track.stop())
+}
+
+const VIDEO_READY_TIMEOUT_MS = 1500
+
+export function waitForVideoDimensions(video: HTMLVideoElement, timeoutMs = VIDEO_READY_TIMEOUT_MS): Promise<boolean> {
+  if (video.videoWidth > 0 && video.videoHeight > 0) return Promise.resolve(true)
+
+  return new Promise(resolve => {
+    const finish = (ready: boolean) => {
+      window.clearTimeout(timer)
+      video.removeEventListener('loadedmetadata', onReady)
+      video.removeEventListener('resize', onReady)
+      resolve(ready)
+    }
+    const onReady = () => {
+      if (video.videoWidth > 0 && video.videoHeight > 0) finish(true)
+    }
+    const timer = window.setTimeout(() => finish(video.videoWidth > 0 && video.videoHeight > 0), timeoutMs)
+    video.addEventListener('loadedmetadata', onReady)
+    video.addEventListener('resize', onReady)
+  })
+}
+
+export function createFallbackFrame(filter: FilmFilterId = 'clean'): string {
+  const width = 720
+  const height = Math.round(width / STRIP_PHOTO_ASPECT)
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return ''
+
+  ctx.fillStyle = '#2a2624'
+  ctx.fillRect(0, 0, width, height)
+
+  const previousFilter = ctx.filter
+  ctx.filter = filmFilterCss(filter)
+  ctx.fillStyle = '#3f3834'
+  ctx.fillRect(0, 0, width, height)
+  ctx.filter = previousFilter
+
+  if (filter === 'grain' || filter === 'warm') addCanvasGrain(ctx, 0, 0, width, height, 0.1)
+
+  return canvas.toDataURL('image/jpeg', 0.88)
+}
+
+export function captureVideoFrameSafe(
+  video: HTMLVideoElement,
+  mirror = true,
+  filter: FilmFilterId = 'clean',
+): string {
+  try {
+    const frame = captureVideoFrame(video, mirror, filter)
+    return frame || createFallbackFrame(filter)
+  } catch {
+    return createFallbackFrame(filter)
+  }
+}
+
+export function captureVideoFrame(
+  video: HTMLVideoElement,
+  mirror = true,
+  filter: FilmFilterId = 'clean',
+): string {
+  const vw = video.videoWidth
+  const vh = video.videoHeight
+  if (!vw || !vh) return ''
+
+  const targetAspect = STRIP_PHOTO_ASPECT
+  let sw: number
+  let sh: number
+  if (vw / vh > targetAspect) {
+    sh = vh
+    sw = vh * targetAspect
+  } else {
+    sw = vw
+    sh = vw / targetAspect
+  }
+  const sx = (vw - sw) / 2
+  const sy = (vh - sh) / 2
+
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(sw)
+  canvas.height = Math.round(sh)
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return ''
+
+  if (mirror) {
+    ctx.translate(canvas.width, 0)
+    ctx.scale(-1, 1)
+  }
+
+  const previousFilter = ctx.filter
+  ctx.filter = filmFilterCss(filter)
+  try {
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
+  } catch {
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.filter = previousFilter
+    return createFallbackFrame(filter)
+  }
+  ctx.filter = previousFilter
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+
+  if (filter === 'grain') addCanvasGrain(ctx, 0, 0, canvas.width, canvas.height, 0.16)
+  else if (filter === 'warm') addCanvasGrain(ctx, 0, 0, canvas.width, canvas.height, 0.06)
+
+  return canvas.toDataURL('image/jpeg', 0.92)
+}
+
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error('Failed to load image'))
+    img.src = url
+  })
+}
+
+export async function renderKeepsakeToPng(
+  photos: BoothPhoto[],
+  date: string,
+  caption: string,
+  filter: FilmFilterId = 'clean',
+  template: PhotoboothTemplate = PHOTOBOOTH_TEMPLATES[0],
+): Promise<Blob> {
+  const scale = STRIP_EXPORT_SCALE
+  const frameW = 360
+  const pad = 14
+  const gap = 8
+  const border = 1.5
+  const footerH = 52
+  const slice = photos.slice(0, template.shotCount)
+
+  const images = await Promise.all(slice.map(photo => loadImage(photo.url)))
+
+  let contentH: number
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Canvas unavailable')
+
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+
+  if (template.layout === 'collage') {
+    const photoW = (frameW - pad * 2 - gap) / 2
+    const photoH = photoW / STRIP_PHOTO_ASPECT
+    const gridH = photoH * 2 + gap
+    contentH = pad * 2 + gridH + footerH
+
+    canvas.width = Math.round(frameW * scale)
+    canvas.height = Math.round(contentH * scale)
+    ctx.scale(scale, scale)
+
+    ctx.fillStyle = template.stripBg
+    ctx.fillRect(0, 0, frameW, contentH)
+    ctx.strokeStyle = template.borderColor
+    ctx.lineWidth = border
+    ctx.strokeRect(border / 2, border / 2, frameW - border, contentH - border)
+
+    let gridY = pad
+    for (let i = 0; i < images.length; i++) {
+      const col = i % 2
+      const row = Math.floor(i / 2)
+      const x = pad + col * (photoW + gap)
+      const y = gridY + row * (photoH + gap)
+      drawImageWithFilter(ctx, images[i], 0, 0, images[i].naturalWidth, images[i].naturalHeight, x, y, photoW, photoH, filter)
+    }
+
+    if (template.grainOpacity > 0) {
+      addCanvasGrain(ctx, border, border, frameW - border * 2, contentH - border * 2, template.grainOpacity * 0.22)
+    }
+
+    const footerY = pad + gridH + 4
+    ctx.fillStyle = template.textColor
+    ctx.textAlign = 'center'
+    ctx.font = '600 22px Caveat, "Segoe Print", cursive'
+    ctx.fillText(caption, frameW / 2, footerY + 18)
+    ctx.font = '500 11px "DM Mono", "Courier New", monospace'
+    ctx.fillStyle = template.accentColor
+    ctx.fillText(date.toUpperCase(), frameW / 2, footerY + 38)
+  } else {
+    const photoW = frameW - pad * 2
+    const photoH = photoW / STRIP_PHOTO_ASPECT
+    contentH = pad * 2 + images.length * photoH + (images.length - 1) * gap + footerH
+
+    canvas.width = Math.round(frameW * scale)
+    canvas.height = Math.round(contentH * scale)
+    ctx.scale(scale, scale)
+
+    ctx.fillStyle = template.stripBg
+    ctx.fillRect(0, 0, frameW, contentH)
+    ctx.strokeStyle = template.borderColor
+    ctx.lineWidth = border
+    ctx.strokeRect(border / 2, border / 2, frameW - border, contentH - border)
+
+    let y = pad
+    for (const img of images) {
+      drawImageWithFilter(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, pad, y, photoW, photoH, filter)
+      y += photoH + gap
+    }
+
+    if (template.grainOpacity > 0) {
+      addCanvasGrain(ctx, border, border, frameW - border * 2, contentH - border * 2, template.grainOpacity * 0.22)
+    }
+
+    y += 4
+    ctx.fillStyle = template.textColor
+    ctx.textAlign = 'center'
+    ctx.font = '600 22px Caveat, "Segoe Print", cursive'
+    ctx.fillText(caption, frameW / 2, y + 18)
+    ctx.font = '500 11px "DM Mono", "Courier New", monospace'
+    ctx.fillStyle = template.accentColor
+    ctx.fillText(date.toUpperCase(), frameW / 2, y + 38)
+  }
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Export failed'))), 'image/png')
+  })
+}
+
+/** @deprecated Use renderKeepsakeToPng */
+export async function renderStripToPng(
+  photos: BoothPhoto[],
+  date: string,
+  caption: string,
+  filter: FilmFilterId = 'clean',
+): Promise<Blob> {
+  return renderKeepsakeToPng(photos, date, caption, filter, PHOTOBOOTH_TEMPLATES[0])
+}
+
+export async function shareOrDownloadPng(blob: Blob, filename: string) {
+  const file = new File([blob], filename, { type: 'image/png' })
+
+  if (typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'Keepsake photo strip' })
+      return
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+    }
+  }
+
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  anchor.rel = 'noopener'
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+
+  const isIos =
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+
+  if (isIos) {
+    const preview = window.open(url, '_blank')
+    if (!preview) {
+      window.location.assign(url)
+    }
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    return
+  }
+
+  URL.revokeObjectURL(url)
+}
+
+export function readFilesAsDataUrls(files: FileList | File[], maxCount = 3): Promise<BoothPhoto[]> {
+  const list = Array.from(files).slice(0, maxCount)
+  return Promise.all(
+    list.map(
+      (file, i) =>
+        new Promise<BoothPhoto>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () =>
+            resolve({ url: String(reader.result), alt: file.name || `Uploaded photo ${i + 1}` })
+          reader.onerror = () => reject(reader.error)
+          reader.readAsDataURL(file)
+        }),
+    ),
+  )
+}
