@@ -6,7 +6,9 @@ import {
   type CameraErrorInfo,
   captureVideoFrameSafe,
   createFallbackFrame,
+  copyTextToClipboard,
   describeCameraError,
+  isInAppSocialBrowser,
   isVirtualCameraDevice,
   listVideoInputs,
   openExactCameraStream,
@@ -88,6 +90,8 @@ const BOOTH = {
     snapNow: 'Snap now',
     cancelCapture: 'Cancel',
     streamErrorTitle: 'Could not switch camera',
+    openInBrowserHint: 'Open this link in Safari or Chrome to use your camera.',
+    copyPageLink: 'Copy link',
   },
   samplePhotos: [
     { url: `${import.meta.env.BASE_URL}photos/flower.webp`, alt: 'Pink ranunculus against a cloudy blue sky' },
@@ -505,6 +509,8 @@ function App() {
   const [shareSaveStatus, setShareSaveStatus] = useState<'idle' | 'saving'>('idle')
   const [toast, setToast] = useState<{ message: string; variant: 'success' | 'error' } | null>(null)
   const [sharedStrip, setSharedStrip] = useState<PhotoboothStripRecord | null>(null)
+  const [inAppBrowser] = useState(() => isInAppSocialBrowser())
+  const [copyLinkBusy, setCopyLinkBusy] = useState(false)
   const toastTimerRef = useRef<number | null>(null)
 
   const activeTemplate = getPhotoboothTemplate(templateId)
@@ -961,12 +967,20 @@ function App() {
     setReady(false)
     setFront('strip')
     setSessionPhotos([])
-    setCameraFallback(false)
     setUploadError('')
     setCameraReady(false)
-    setCameraErrorInfo(null)
     setShutterWhite(false)
     boothAudio.current.prime()
+    if (inAppBrowser) {
+      setCameraErrorInfo({
+        reason: 'Camera is not supported inside this in-app browser.',
+        hint: BOOTH.ui.openInBrowserHint,
+      })
+      setCameraFallback(true)
+    } else {
+      setCameraErrorInfo(null)
+      setCameraFallback(false)
+    }
     setDate(
       keepsake.dateStamp ||
         new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date()),
@@ -1065,6 +1079,20 @@ function App() {
     activeTemplate.layout === 'collage'
       ? 'w-[clamp(104px,calc((100dvh-290px)*0.38),200px)] sm:w-[clamp(140px,calc((100dvh-355px)*0.48),200px)]'
       : 'w-[clamp(96px,calc((100dvh-290px)*0.34),181px)] sm:w-[clamp(130px,calc((100dvh-355px)*0.43),181px)]'
+  const showOpenInBrowserHint = inAppBrowser || cameraFallback
+
+  async function copyCurrentPageLink() {
+    if (copyLinkBusy) return
+    setCopyLinkBusy(true)
+    try {
+      await copyTextToClipboard(window.location.href)
+      showToast(BOOTH.ui.linkCopied)
+    } catch {
+      showToast(BOOTH.ui.saveShareFailed, 'error')
+    } finally {
+      setCopyLinkBusy(false)
+    }
+  }
 
   return (
     <main className="relative isolate mx-auto flex min-h-[100dvh] w-full max-w-[1600px] flex-col px-0 sm:px-8">
@@ -1167,6 +1195,19 @@ function App() {
                 </div>
               )}
               <p className="font-mono text-xs text-paper/70">{BOOTH.ui.cameraErrorBody(shotCount)}</p>
+              {showOpenInBrowserHint && (
+                <div className="grid w-full gap-2 rounded-md border border-petal/35 bg-paper/8 px-3 py-2.5 text-left">
+                  <p className="font-mono text-xs leading-snug text-paper/90">{BOOTH.ui.openInBrowserHint}</p>
+                  <button
+                    type="button"
+                    disabled={copyLinkBusy}
+                    onClick={() => { void copyCurrentPageLink() }}
+                    className={`w-fit rounded-full border border-paper/45 bg-paper/12 px-3 py-1.5 font-mono text-[10px] tracking-[.12em] text-paper uppercase disabled:opacity-55 ${tapBtn}`}
+                  >
+                    {copyLinkBusy ? BOOTH.ui.savingShare : BOOTH.ui.copyPageLink}
+                  </button>
+                </div>
+              )}
               {uploadError && <p role="alert" className="font-mono text-sm text-petal">{uploadError}</p>}
               <div className="flex flex-col gap-2.5 sm:flex-row">
                 <button type="button" onClick={() => uploadInput.current?.click()} className={`rounded-md border-[1.5px] border-paper bg-paper px-4 py-2.5 font-mono text-sm font-semibold tracking-wide text-ink shadow-[3px_4px_0_#32272b] transition-[translate] hover:-translate-y-0.5 ${tapBtn}`}>
@@ -1360,7 +1401,7 @@ function App() {
                   </label>
                   <label className="grid gap-0.5 font-mono text-[10px] uppercase tracking-wide text-muted">
                     Date stamp
-                    <input value={date} onChange={e => setDate(e.target.value)} className="rounded border border-ink/20 bg-paper px-2 py-1 font-mono text-xs text-ink outline-none" />
+                    <input value={date} onChange={e => setDate(e.target.value)} className="rounded border border-ink/20 bg-paper px-2 py-1 font-mono text-base text-ink outline-none sm:text-xs" />
                   </label>
                   <label className="grid gap-0.5 font-mono text-[10px] uppercase tracking-wide text-muted">
                     Note

@@ -89,6 +89,29 @@ export function getPhotoboothTemplate(id: string): PhotoboothTemplate {
 
 export type CameraErrorInfo = { reason: string; hint: string }
 
+const IN_APP_BROWSER_RE = /FBAN|FBAV|Messenger|Instagram/i
+
+export function isInAppSocialBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return IN_APP_BROWSER_RE.test(navigator.userAgent)
+}
+
+export async function copyTextToClipboard(text: string): Promise<void> {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text)
+    return
+  }
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.setAttribute('readonly', '')
+  textarea.style.position = 'fixed'
+  textarea.style.left = '-9999px'
+  document.body.append(textarea)
+  textarea.select()
+  document.execCommand('copy')
+  textarea.remove()
+}
+
 const VIRTUAL_CAMERA_LABEL_RE = /droidcam|obs|virtual|snap\s*camera|mmhmm/i
 const BUILT_IN_CAMERA_LABEL_RE = /integrated|built-?in|facetime|hd webcam|internal|laptop|ir camera|acer/i
 const REAR_CAMERA_LABEL_RE = /back|rear|environment|wide|ultra/i
