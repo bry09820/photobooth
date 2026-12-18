@@ -24,6 +24,8 @@ import {
   videoInputLabel,
   waitForVideoDimensions,
 } from '@/lib/photobooth'
+import { fetchPhotoboothStripById, saveStripAndGetShareUrl } from '@/lib/saveStripShare'
+import { isSupabaseConfigured, type PhotoboothStripRecord } from '@/lib/supabase'
 
 /** Edit shell branding, UI copy, default keepsake text, and sample photos here. */
 const BOOTH = {
@@ -62,6 +64,12 @@ const BOOTH = {
     retakeLast: 'Retake last shot',
     restartShots: (total: number) => `Restart ${total} shots`,
     downloadStrip: 'Download keepsake',
+    saveShareLink: 'Save & Share Link',
+    savingShare: 'Saving...',
+    linkCopied: 'Link copied!',
+    saveShareFailed: "Couldn't save — try again",
+    sharedStripTitle: 'A little keepsake',
+    sharedStripCta: 'Make your own',
     templateLabel: 'Template',
     editKeepsake: 'Edit keepsake',
     doneEditing: 'Done editing',
@@ -447,6 +455,19 @@ function TemplatePicker({
   )
 }
 
+function BoothToast({ message, variant = 'success' }: { message: string; variant?: 'success' | 'error' }) {
+  return (
+    <div
+      role="status"
+      className={`pointer-events-none fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-[60] max-w-[min(92vw,20rem)] -translate-x-1/2 rounded-md border-[1.5px] px-3 py-2 text-center font-mono text-[11px] tracking-[.06em] shadow-[3px_4px_0_#33262b22] sm:text-xs ${
+        variant === 'error' ? 'border-rose/60 bg-paper text-rose' : 'border-ink/35 bg-paper/95 text-ink'
+      }`}
+    >
+      {message}
+    </div>
+  )
+}
+
 function CaptureGrainOverlay() {
   return (
     <>
@@ -481,6 +502,10 @@ function App() {
   const [soundMuted, setSoundMuted] = useState(true)
   const [streamError, setStreamError] = useState<CameraErrorInfo | null>(null)
   const [templateId, setTemplateId] = useState(PHOTOBOOTH_TEMPLATES[0].id)
+  const [shareSaveStatus, setShareSaveStatus] = useState<'idle' | 'saving'>('idle')
+  const [toast, setToast] = useState<{ message: string; variant: 'success' | 'error' } | null>(null)
+  const [sharedStrip, setSharedStrip] = useState<PhotoboothStripRecord | null>(null)
+  const toastTimerRef = useRef<number | null>(null)
 
   const activeTemplate = getPhotoboothTemplate(templateId)
   const shotCount = activeTemplate.shotCount
@@ -758,6 +783,38 @@ function App() {
 
   useEffect(() => () => releaseCamera(), [])
 
+  function showToast(message: string, variant: 'success' | 'error' = 'success') {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+    setToast({ message, variant })
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600)
+  }
+
+  useEffect(() => {
+    const stripId = new URLSearchParams(window.location.search).get('strip')
+    if (!stripId || !isSupabaseConfigured()) return
+    void fetchPhotoboothStripById(stripId)
+      .then(row => {
+        if (row) setSharedStrip(row)
+      })
+      .catch(() => {
+        showToast(BOOTH.ui.saveShareFailed, 'error')
+      })
+  }, [])
+
+  useEffect(
+    () => () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+    },
+    [],
+  )
+
+  function dismissSharedStrip() {
+    setSharedStrip(null)
+    const url = new URL(window.location.href)
+    url.searchParams.delete('strip')
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
+  }
+
   useEffect(() => {
     void refreshVideoDevices()
     const media = navigator.mediaDevices
@@ -940,19 +997,58 @@ function App() {
     goToCustomizeWithPhotos([...fallbackPhotosForTemplate(activeTemplate)])
   }
 
+  async function exportKeepsakeBlob() {
+    return renderKeepsakeToPng(
+      keepsakePhotos,
+      date,
+      keepsake.stripCaption,
+      filmFilter,
+      activeTemplate,
+    )
+  }
+
   async function downloadStrip() {
     try {
-      const blob = await renderKeepsakeToPng(
-        keepsakePhotos,
-        date,
-        keepsake.stripCaption,
-        filmFilter,
-        activeTemplate,
-      )
+      const blob = await exportKeepsakeBlob()
       const filename = `keepsake-${activeTemplate.id}-${date.replace(/\s+/g, '-').toLowerCase()}.png`
       await shareOrDownloadPng(blob, filename)
     } catch {
       // export failed silently — user can retry
+    }
+  }
+
+  async function saveAndShareLink() {
+    if (shareSaveStatus === 'saving' || !isSupabaseConfigured()) return
+    setShareSaveStatus('saving')
+    try {
+      const blob = await exportKeepsakeBlob()
+      const shareUrl = await saveStripAndGetShareUrl(blob, {
+        templateId: activeTemplate.id,
+        templateName: activeTemplate.name,
+        layout: activeTemplate.layout,
+        shotCount: activeTemplate.shotCount,
+        caption: keepsake.stripCaption,
+        filmFilter,
+        dateStamp: date,
+      })
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl)
+      } else {
+        const textarea = document.createElement('textarea')
+        textarea.value = shareUrl
+        textarea.setAttribute('readonly', '')
+        textarea.style.position = 'fixed'
+        textarea.style.left = '-9999px'
+        document.body.append(textarea)
+        textarea.select()
+        document.execCommand('copy')
+        textarea.remove()
+      }
+      showToast(BOOTH.ui.linkCopied)
+    } catch {
+      showToast(BOOTH.ui.saveShareFailed, 'error')
+    } finally {
+      setShareSaveStatus('idle')
     }
   }
 
@@ -972,6 +1068,40 @@ function App() {
 
   return (
     <main className="relative isolate mx-auto flex min-h-[100dvh] w-full max-w-[1600px] flex-col px-0 sm:px-8">
+      {toast && <BoothToast message={toast.message} variant={toast.variant} />}
+      {sharedStrip && (
+        <div className="fixed inset-0 z-[55] grid place-items-center bg-ink/40 px-4 backdrop-blur-[2px]">
+          <div
+            className="grain relative grid w-full max-w-sm gap-3 rounded-[14px] border-[1.5px] border-ink bg-[#f8dce4] p-4 shadow-[6px_7px_0_#ead1d1] sm:p-5"
+            role="dialog"
+            aria-labelledby="shared-strip-title"
+          >
+            <p id="shared-strip-title" className="text-center font-mono text-xs tracking-[.12em] text-muted uppercase">
+              {BOOTH.ui.sharedStripTitle}
+            </p>
+            <img
+              src={sharedStrip.image_url}
+              alt={sharedStrip.caption?.trim() || 'Shared photobooth keepsake'}
+              className="mx-auto max-h-[min(52dvh,420px)] w-auto max-w-full border-[1.5px] border-ink object-contain shadow-[3px_4px_0_#33262b24]"
+            />
+            {(sharedStrip.caption || sharedStrip.date_stamp) && (
+              <p className="text-center font-note text-lg leading-tight text-ink">
+                {sharedStrip.caption}
+                {sharedStrip.date_stamp ? (
+                  <span className="mt-1 block font-mono text-[10px] tracking-wide text-muted uppercase">{sharedStrip.date_stamp}</span>
+                ) : null}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={dismissSharedStrip}
+              className={`mx-auto min-h-10 font-mono text-xs text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose sm:text-sm ${tapBtn}`}
+            >
+              {BOOTH.ui.sharedStripCta}
+            </button>
+          </div>
+        </div>
+      )}
       <header className="mx-auto flex h-14 w-full max-w-[1320px] shrink-0 items-center justify-between gap-2 border-b border-ink/20 px-3 sm:h-18 sm:gap-3 sm:px-0">
         <div className="flex items-center gap-2.5">
           <span className="grid size-8 shrink-0 place-items-center rounded-[7px] border-[1.5px] border-ink bg-petal"><Heart className="size-[17px] text-ink" /></span>
@@ -1279,6 +1409,16 @@ function App() {
                 <button type="button" onClick={() => { void downloadStrip() }} className={`inline-flex min-h-10 items-center gap-1.5 px-2.5 py-1.5 font-mono text-xs font-medium text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose sm:min-h-11 sm:px-3 sm:py-2 sm:text-sm ${tapBtn}`}>
                   {BOOTH.ui.downloadStrip}
                 </button>
+                {isSupabaseConfigured() && (
+                  <button
+                    type="button"
+                    disabled={shareSaveStatus === 'saving'}
+                    onClick={() => { void saveAndShareLink() }}
+                    className={`inline-flex min-h-10 items-center gap-1.5 px-2.5 py-1.5 font-mono text-xs font-medium text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose disabled:cursor-wait disabled:opacity-55 disabled:no-underline sm:min-h-11 sm:px-3 sm:py-2 sm:text-sm ${tapBtn}`}
+                  >
+                    {shareSaveStatus === 'saving' ? BOOTH.ui.savingShare : BOOTH.ui.saveShareLink}
+                  </button>
+                )}
                 <button type="button" onClick={resetToIntro} className={`inline-flex min-h-10 items-center gap-1.5 px-2.5 py-1.5 font-mono text-xs text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose sm:min-h-11 sm:px-3 sm:py-2 sm:text-sm ${tapBtn}`}><Arrow back />{BOOTH.ui.retake}</button>
               </div>
             </footer>
