@@ -32,6 +32,16 @@ import {
 } from '@/lib/photobooth'
 import { fetchPhotoboothStripById, saveStripAndGetShareUrl } from '@/lib/saveStripShare'
 import { isSupabaseConfigured, type PhotoboothStripRecord } from '@/lib/supabase'
+import LiveRoomModal from '@/components/LiveRoomModal'
+import LiveRoomCaptureView from '@/components/LiveRoomCaptureView'
+import {
+  getOrCreateLiveUserId,
+  LiveRoomSession,
+  normalizeRoomCode,
+  roomInviteUrl,
+  type LiveRoomState,
+} from '@/lib/liveRoom'
+import { compressDataUrlJpeg, compositeRoomShotCollage } from '@/lib/roomCollage'
 
 /** Edit shell branding, UI copy, default keepsake text, and sample photos here. */
 const BOOTH = {
@@ -96,6 +106,8 @@ const BOOTH = {
     streamErrorTitle: 'Could not switch camera',
     openInBrowserHint: 'Open this link in Safari or Chrome to use your camera.',
     copyPageLink: 'Copy link',
+    liveRoom: 'Live Room (up to 8)',
+    inviteCopied: 'Invite link copied!',
   },
   samplePhotos: [
     { url: `${import.meta.env.BASE_URL}photos/flower.webp`, alt: 'Pink ranunculus against a cloudy blue sky' },
@@ -610,11 +622,18 @@ function App() {
   const [sharedStrip, setSharedStrip] = useState<PhotoboothStripRecord | null>(null)
   const [inAppBrowser] = useState(() => isInAppSocialBrowser())
   const [copyLinkBusy, setCopyLinkBusy] = useState(false)
+  const [liveRoomModalOpen, setLiveRoomModalOpen] = useState(false)
+  const [liveRoomModalCode, setLiveRoomModalCode] = useState('')
+  const [liveRoomState, setLiveRoomState] = useState<LiveRoomState | null>(null)
+  const [localPreviewStream, setLocalPreviewStream] = useState<MediaStream | null>(null)
   const toastTimerRef = useRef<number | null>(null)
+  const liveRoomRef = useRef<LiveRoomSession | null>(null)
+  const liveUserIdRef = useRef(getOrCreateLiveUserId())
 
   const activeTemplate = getPhotoboothTemplate(templateId)
   const shotCount = activeTemplate.shotCount
   const lastShotIndex = shotCount - 1
+  const inLiveRoom = Boolean(liveRoomState?.joined && liveRoomState.roomCode)
 
   const start = useRef<HTMLButtonElement>(null)
   const trayStrip = useRef<HTMLButtonElement>(null)
@@ -719,6 +738,42 @@ function App() {
     }
   }
 
+  function scheduleSyncedCountdown(fireAt: number, runId: number) {
+    clearCountdownTimers()
+    shotCountdownActiveRef.current = true
+    let cancelled = false
+    const timerIds: number[] = []
+    const scheduleAt = (fn: () => void, atMs: number) => {
+      const delay = Math.max(0, atMs - Date.now())
+      const id = window.setTimeout(() => {
+        if (cancelled || runId !== captureRunIdRef.current) return
+        fn()
+      }, delay)
+      timerIds.push(id)
+    }
+
+    scheduleAt(() => {
+      setCount(3)
+      setShutterWhite(false)
+    }, fireAt - 2800)
+    scheduleAt(() => setCount(2), fireAt - 2000)
+    scheduleAt(() => setCount(1), fireAt - 1200)
+    scheduleAt(() => setShutterWhite(true), fireAt - 520)
+    scheduleAt(() => {
+      setShutterWhite(false)
+      setCount(0)
+      boothAudio.current.playShutter()
+    }, fireAt - 400)
+    scheduleAt(() => {
+      void commitShot(runId)
+    }, fireAt)
+
+    countdownCleanupRef.current = () => {
+      cancelled = true
+      timerIds.forEach(id => window.clearTimeout(id))
+    }
+  }
+
   function beginShotCountdown() {
     if (!cameraReady || shotIndexRef.current > lastShotIndex || shotCountdownActiveRef.current) return
 
@@ -770,17 +825,48 @@ function App() {
 
   function startAutoShotSequence() {
     autoSequenceRef.current = true
+    const room = liveRoomRef.current?.getState()
+    if (room?.joined && room.isHost) {
+      liveRoomRef.current?.broadcastCountdown(shotIndexRef.current, 3200)
+      return
+    }
     beginShotCountdown()
   }
 
-  function commitShot(runId: number) {
+  function hostStartLiveSequence() {
+    const room = liveRoomRef.current?.getState()
+    if (!room?.joined || !room.isHost) return
+    autoSequenceRef.current = true
+    liveRoomRef.current?.broadcastCountdown(shotIndexRef.current, 3200)
+  }
+
+  async function frameForCurrentShot(): Promise<string> {
+    const video = videoRef.current
+    return video
+      ? captureVideoFrameSafe(video, mirrorPreviewRef.current, filmFilterRef.current)
+      : createFallbackFrame(filmFilterRef.current)
+  }
+
+  async function commitShot(runId: number) {
     if (runId !== captureRunIdRef.current) return
     shotCountdownActiveRef.current = false
     const idx = shotIndexRef.current
-    const video = videoRef.current
-    const frame = video
-      ? captureVideoFrameSafe(video, mirrorPreviewRef.current, 'clean')
-      : createFallbackFrame('clean')
+    let frame = await frameForCurrentShot()
+
+    const session = liveRoomRef.current
+    if (session?.getState().joined && frame) {
+      try {
+        const compressed = await compressDataUrlJpeg(frame, 400, 0.68)
+        session.publishCapturedFrame(idx, compressed)
+        await new Promise(resolve => window.setTimeout(resolve, 700))
+        const frames = session.getFramesForShot(idx)
+        frames[session.getState().userId] = frame
+        const collage = await compositeRoomShotCollage(frames, filmFilterRef.current)
+        if (collage) frame = collage
+      } catch (error) {
+        console.warn('[liveRoom] collage fallback', error)
+      }
+    }
 
     const need = shotCountRef.current
     const last = need - 1
@@ -798,7 +884,14 @@ function App() {
       shotIndexRef.current = next
       setShotIndex(next)
       setCount(null)
-      if (autoSequenceRef.current) queueMicrotask(() => beginShotCountdown())
+      if (autoSequenceRef.current) {
+        const room = liveRoomRef.current?.getState()
+        if (room?.joined && room.isHost) {
+          queueMicrotask(() => liveRoomRef.current?.broadcastCountdown(next, 3200))
+        } else if (!room?.joined) {
+          queueMicrotask(() => beginShotCountdown())
+        }
+      }
     } else {
       autoSequenceRef.current = false
     }
@@ -819,11 +912,17 @@ function App() {
     autoSequenceRef.current = false
     clearCountdownTimers()
     releaseCamera()
+    setLocalPreviewStream(null)
     setCount(null)
     setShutterWhite(false)
     setShotIndex(0)
     setSessionPhotos([])
     setStage('intro')
+  }
+
+  async function leaveLiveRoom() {
+    await liveRoomRef.current?.leaveRoom()
+    cancelCaptureSession()
   }
 
   function releaseCamera() {
@@ -865,7 +964,9 @@ function App() {
   }
 
   function resetToIntro() {
+    void liveRoomRef.current?.leaveRoom()
     releaseCamera()
+    setLocalPreviewStream(null)
     captureRunIdRef.current += 1
     userPickedDeviceRef.current = false
     setCameraFallback(false)
@@ -939,6 +1040,48 @@ function App() {
     setToast({ message, variant })
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2600)
   }
+
+  useEffect(() => {
+    const session = new LiveRoomSession(liveUserIdRef.current)
+    liveRoomRef.current = session
+    return session.subscribe(setLiveRoomState)
+  }, [])
+
+  useEffect(() => () => { liveRoomRef.current?.destroy() }, [])
+
+  useEffect(() => {
+    const room = normalizeRoomCode(new URLSearchParams(window.location.search).get('room') ?? '')
+    if (room && isSupabaseConfigured()) {
+      setLiveRoomModalCode(room)
+      setLiveRoomModalOpen(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    const session = liveRoomRef.current
+    if (!session || stage !== 'capture' || !inLiveRoom) return
+    session.setSyncedCountdownHandler((fireAt, shotIdx) => {
+      if (shotIdx !== shotIndexRef.current) {
+        shotIndexRef.current = shotIdx
+        setShotIndex(shotIdx)
+      }
+      autoSequenceRef.current = true
+      const runId = (captureRunIdRef.current += 1)
+      void (async () => {
+        const video = videoRef.current
+        if (video) await waitForVideoDimensions(video, 1500)
+        scheduleSyncedCountdown(fireAt, runId)
+      })()
+    })
+    return () => session.setSyncedCountdownHandler(null)
+  }, [stage, inLiveRoom])
+
+  useEffect(() => {
+    if (stage === 'capture' && cameraReady && streamRef.current && inLiveRoom) {
+      liveRoomRef.current?.attachLocalStream(streamRef.current)
+      setLocalPreviewStream(streamRef.current)
+    }
+  }, [stage, cameraReady, inLiveRoom])
 
   useEffect(() => {
     const stripId = new URLSearchParams(window.location.search).get('strip')
@@ -1108,7 +1251,7 @@ function App() {
 
   useEffect(() => { if (ready && stage === 'tray') trayStrip.current?.focus({ preventScroll: true }) }, [ready, stage])
 
-  function begin() {
+  function prepCaptureSession() {
     played.current = true
     captureRunIdRef.current += 1
     autoSequenceRef.current = false
@@ -1144,6 +1287,42 @@ function App() {
         new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date()),
     )
     setStage('capture')
+  }
+
+  function begin() {
+    void liveRoomRef.current?.leaveRoom()
+    prepCaptureSession()
+  }
+
+  async function createLiveRoom(code: string) {
+    const session = liveRoomRef.current
+    if (!session) return { ok: false, message: 'Live room unavailable.' }
+    const result = await session.createRoom(code)
+    if (!result.ok) return { ok: false, message: result.reason }
+    setLiveRoomModalOpen(false)
+    prepCaptureSession()
+    return { ok: true }
+  }
+
+  async function joinLiveRoom(code: string) {
+    const session = liveRoomRef.current
+    if (!session) return { ok: false, message: 'Live room unavailable.' }
+    const result = await session.joinRoom(code)
+    if (!result.ok) return { ok: false, message: result.reason }
+    setLiveRoomModalOpen(false)
+    prepCaptureSession()
+    return { ok: true }
+  }
+
+  async function copyRoomInvite() {
+    const code = liveRoomState?.roomCode
+    if (!code) return
+    try {
+      await copyTextToClipboard(roomInviteUrl(code))
+      showToast(BOOTH.ui.inviteCopied)
+    } catch {
+      showToast(BOOTH.ui.saveShareFailed, 'error')
+    }
   }
 
   async function handleUpload(files: FileList | null) {
@@ -1253,6 +1432,13 @@ function App() {
 
   return (
     <main className="relative isolate mx-auto flex min-h-[100dvh] w-full max-w-[1600px] flex-1 flex-col overflow-x-hidden px-0 lg:px-8">
+      <LiveRoomModal
+        open={liveRoomModalOpen}
+        onClose={() => setLiveRoomModalOpen(false)}
+        initialCode={liveRoomModalCode}
+        onCreateRoom={createLiveRoom}
+        onJoinRoom={joinLiveRoom}
+      />
       {toast && <BoothToast message={toast.message} variant={toast.variant} />}
       {sharedStrip && (
         <div className="fixed inset-0 z-[55] grid place-items-center bg-ink/40 px-4 backdrop-blur-[2px]">
@@ -1353,12 +1539,19 @@ function App() {
                       className="indicator absolute top-1/2 left-4 size-2.5 -translate-y-1/2 rounded-full border border-ink"
                       aria-hidden="true"
                     />
-                    <span className="font-mono text-base font-semibold tracking-[.18em] max-md:text-[17px]">{BOOTH.ui.start}</span>
-                    <span className="absolute top-1/2 right-4 -translate-y-1/2 transition-transform group-hover:translate-x-0.5">
-                      <Arrow />
-                    </span>
-                  </button>
-                  <p className="w-full shrink-0 text-center font-mono text-sm leading-snug text-[#344957] max-md:text-[15px]">{BOOTH.ui.intro}</p>
+                  <span className="font-mono text-base font-semibold tracking-[.18em] max-md:text-[17px]">{BOOTH.ui.start}</span>
+                  <span className="absolute top-1/2 right-4 -translate-y-1/2 transition-transform group-hover:translate-x-0.5">
+                    <Arrow />
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLiveRoomModalOpen(true)}
+                  className={`tap-target w-full shrink-0 font-mono text-[11px] tracking-[.08em] text-[#4a6575] underline decoration-[#91a8b6]/70 underline-offset-[5px] hover:decoration-[#5d7a8d] sm:text-xs ${tapBtn}`}
+                >
+                  {BOOTH.ui.liveRoom}
+                </button>
+                <p className="w-full shrink-0 text-center font-mono text-sm leading-snug text-[#344957] max-md:text-[15px]">{BOOTH.ui.intro}</p>
                   {cameraSelectDevices.length > 0 && (
                     <CameraSelect
                       devices={cameraSelectDevices}
@@ -1409,7 +1602,30 @@ function App() {
             </div>
           </div>}
 
-          {stage === 'capture' && !cameraFallback && <div ref={capture} tabIndex={-1} aria-label={BOOTH.ui.countdown} className={`relative isolate grid min-h-0 flex-1 place-items-center overflow-x-hidden overflow-y-hidden text-paper outline-none ${count === 0 ? 'bg-black' : 'bg-[#222025]'}`}>
+          {stage === 'capture' && !cameraFallback && inLiveRoom && liveRoomState && (
+            <div ref={capture} tabIndex={-1} className="relative isolate flex min-h-0 flex-1 flex-col overflow-x-hidden outline-none">
+              <LiveRoomCaptureView
+                localVideoRef={videoRef}
+                localStream={localPreviewStream}
+                mirrorLocal={mirrorPreview}
+                filter={filmFilter}
+                participants={liveRoomState.participants}
+                remoteStreams={liveRoomState.remoteStreams}
+                userId={liveRoomState.userId}
+                isHost={liveRoomState.isHost}
+                shotIndex={shotIndex}
+                shotTotal={shotCount}
+                count={count}
+                shutterWhite={shutterWhite}
+                onCopyInvite={() => { void copyRoomInvite() }}
+                onLeave={() => { void leaveLiveRoom() }}
+                onStartSequence={hostStartLiveSequence}
+                onCaptureNow={userCaptureNow}
+              />
+            </div>
+          )}
+
+          {stage === 'capture' && !cameraFallback && !inLiveRoom && <div ref={capture} tabIndex={-1} aria-label={BOOTH.ui.countdown} className={`relative isolate grid min-h-0 flex-1 place-items-center overflow-x-hidden overflow-y-hidden text-paper outline-none ${count === 0 ? 'bg-black' : 'bg-[#222025]'}`}>
             <div className="stage-safe-x absolute top-0 right-0 left-0 z-40 overflow-x-hidden py-2">
               <div className="flex w-full items-center justify-between gap-2">
                 <div className="w-[150px] min-w-0 shrink-0 sm:w-[175px]">
