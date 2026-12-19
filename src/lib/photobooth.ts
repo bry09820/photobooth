@@ -241,13 +241,67 @@ export function formatDomException(error: DOMException): string {
   return message ? `${error.name}: ${message}` : error.name
 }
 
+export type ActiveVideoTrackInfo = { deviceId: string; label: string }
+
+export function activeVideoTrackInfo(stream: MediaStream | null | undefined): ActiveVideoTrackInfo | null {
+  const track = stream?.getVideoTracks()[0]
+  if (!track) return null
+  const settings = track.getSettings()
+  return {
+    deviceId: settings.deviceId ?? '',
+    label: track.label.trim(),
+  }
+}
+
+export function logActiveVideoTrack(stream: MediaStream, context?: string): void {
+  const track = stream.getVideoTracks()[0]
+  if (!track) {
+    console.warn('[photobooth] No video track on stream', context ?? '')
+    return
+  }
+  const settings = track.getSettings()
+  console.info('[photobooth] Active video track', {
+    context,
+    label: track.label,
+    deviceId: settings.deviceId,
+    facingMode: settings.facingMode,
+    settings,
+  })
+}
+
+/** Dropdown lists physical cameras, but includes the active device when it is virtual or unexpected. */
+export function videoInputsForCameraSelect(inputs: MediaDeviceInfo[], selectedDeviceId: string): MediaDeviceInfo[] {
+  const physical = inputs.filter(device => !isVirtualCameraDevice(device))
+  if (!hasUsableCameraDeviceId(selectedDeviceId)) return physical
+  if (physical.some(device => device.deviceId === selectedDeviceId)) return physical
+  const selected = inputs.find(device => device.deviceId === selectedDeviceId)
+  return selected ? [...physical, selected] : physical
+}
+
+export function describeCameraDeviceMismatch(
+  requestedDeviceId: string,
+  requestedLabel: string,
+  active: ActiveVideoTrackInfo,
+  userExplicitPick: boolean,
+): CameraErrorInfo {
+  const activeName = active.label || active.deviceId || 'another camera'
+  const requestedName =
+    requestedLabel.trim() || requestedDeviceId || 'the camera you chose'
+  return {
+    reason: `Browser opened "${activeName}" (${active.deviceId || 'unknown id'}) instead of "${requestedName}".`,
+    hint: userExplicitPick
+      ? 'Close apps using the wrong camera, pick the device again, or refresh the page.'
+      : 'Constraint fallback picked a different camera. Choose the webcam you want from the list.',
+  }
+}
+
 /**
  * Request camera access with progressively looser constraints when the browser
  * cannot satisfy device/size/facing requirements.
  */
 export async function openCameraStream(
   deviceId?: string,
-  options?: { preferExactDevice?: boolean },
+  options?: { preferExactDevice?: boolean; requireExactDevice?: boolean },
 ): Promise<MediaStream> {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new DOMException('Camera API is not available.', 'NotSupportedError')
@@ -256,21 +310,30 @@ export async function openCameraStream(
   const attempts: MediaStreamConstraints[] = []
 
   if (hasUsableCameraDeviceId(deviceId)) {
-    if (options?.preferExactDevice) {
+    if (options?.requireExactDevice || options?.preferExactDevice) {
       attempts.push({
         video: { deviceId: { exact: deviceId }, ...FLEX_VIDEO_SIZE },
         audio: false,
       })
+      attempts.push({ video: { deviceId: { exact: deviceId } }, audio: false })
     }
-    attempts.push({
-      video: { deviceId: { ideal: deviceId }, ...FLEX_VIDEO_SIZE },
-      audio: false,
-    })
-    attempts.push({ video: { deviceId: { ideal: deviceId } }, audio: false })
+    if (!options?.requireExactDevice) {
+      attempts.push({
+        video: { deviceId: { ideal: deviceId }, ...FLEX_VIDEO_SIZE },
+        audio: false,
+      })
+      attempts.push({ video: { deviceId: { ideal: deviceId } }, audio: false })
+    }
   }
 
-  attempts.push({ video: { facingMode: 'user' }, audio: false })
-  attempts.push({ video: true, audio: false })
+  if (options?.requireExactDevice) {
+    if (!attempts.length) {
+      throw new DOMException('No camera device selected.', 'NotFoundError')
+    }
+  } else {
+    attempts.push({ video: { facingMode: 'user' }, audio: false })
+    attempts.push({ video: true, audio: false })
+  }
 
   let lastError: unknown
   for (const constraints of attempts) {

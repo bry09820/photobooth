@@ -11,10 +11,14 @@ import {
   isInAppSocialBrowser,
   isVirtualCameraDevice,
   listVideoInputs,
+  activeVideoTrackInfo,
+  describeCameraDeviceMismatch,
   hasUsableCameraDeviceId,
+  logActiveVideoTrack,
   openCameraStream,
   pickPreferredVideoDeviceId,
   prepareCameraDeviceId,
+  videoInputsForCameraSelect,
   getPhotoboothTemplate,
   PHOTOBOOTH_TEMPLATES,
   type PhotoboothTemplate,
@@ -553,6 +557,13 @@ function App() {
     const inputs = await listVideoInputs()
     setVideoDevices(inputs)
     if (!inputs.length || !updateSelection) return
+
+    const live = activeVideoTrackInfo(streamRef.current)
+    if (live?.deviceId && inputs.some(device => device.deviceId === live.deviceId)) {
+      setSelectedDeviceId(live.deviceId)
+      return
+    }
+
     setSelectedDeviceId(current => {
       if (userPickedDeviceRef.current && current && inputs.some(device => device.deviceId === current)) {
         const picked = inputs.find(device => device.deviceId === current)
@@ -561,6 +572,41 @@ function App() {
       const preferred = pickPreferredVideoDeviceId(inputs)
       return preferred || current
     })
+  }
+
+  function deviceLabel(deviceId: string, inputs: MediaDeviceInfo[]) {
+    const device = inputs.find(entry => entry.deviceId === deviceId)
+    return device ? videoInputLabel(device, inputs.indexOf(device)) : ''
+  }
+
+  function syncSelectionAndMismatchWarning(
+    stream: MediaStream,
+    inputs: MediaDeviceInfo[],
+    requestedDeviceId: string,
+    explicitPick: boolean,
+  ) {
+    logActiveVideoTrack(stream, explicitPick ? 'explicit device pick' : 'auto camera open')
+    const active = activeVideoTrackInfo(stream)
+    if (!active) return
+
+    if (hasUsableCameraDeviceId(active.deviceId)) {
+      setSelectedDeviceId(active.deviceId)
+    }
+
+    const requestedUsable = hasUsableCameraDeviceId(requestedDeviceId)
+    if (!requestedUsable || !hasUsableCameraDeviceId(active.deviceId) || active.deviceId === requestedDeviceId) {
+      setStreamError(null)
+      return
+    }
+
+    const requestedLabel = deviceLabel(requestedDeviceId, inputs)
+    const mismatch = describeCameraDeviceMismatch(requestedDeviceId, requestedLabel, active, explicitPick)
+    console.warn('[photobooth] Camera device mismatch', {
+      requestedDeviceId,
+      requestedLabel,
+      active,
+    })
+    setStreamError(mismatch)
   }
 
   function selectCameraDevice(deviceId: string) {
@@ -877,11 +923,11 @@ function App() {
         return
       }
 
-      if (targetDeviceId && selectedDeviceId !== targetDeviceId) setSelectedDeviceId(targetDeviceId)
+      const explicitPick = userPickedDeviceRef.current && hasUsableCameraDeviceId(targetDeviceId)
 
       try {
         const stream = await openCameraStream(targetDeviceId, {
-          preferExactDevice: userPickedDeviceRef.current && hasUsableCameraDeviceId(targetDeviceId),
+          requireExactDevice: explicitPick,
         })
         if (cancelled) {
           stopMediaStream(stream)
@@ -904,23 +950,12 @@ function App() {
           await waitForVideoDimensions(video, 1500)
         }
 
-        const activeId = stream.getVideoTracks()[0]?.getSettings().deviceId
-        if (
-          hasUsableCameraDeviceId(targetDeviceId) &&
-          activeId &&
-          activeId !== targetDeviceId &&
-          userPickedDeviceRef.current
-        ) {
-          stopMediaStream(stream)
-          streamRef.current = null
-          if (video) video.srcObject = null
-          throw new DOMException('Camera opened on a different device than requested.', 'NotReadableError')
+        const refreshedInputs = await listVideoInputs()
+        if (!cancelled) {
+          setVideoDevices(refreshedInputs)
+          syncSelectionAndMismatchWarning(stream, refreshedInputs, targetDeviceId, explicitPick)
         }
 
-        const refreshedInputs = await listVideoInputs()
-        if (!cancelled) setVideoDevices(refreshedInputs)
-
-        setStreamError(null)
         setCameraReady(true)
       } catch (error) {
         if (cancelled) return
@@ -1090,7 +1125,7 @@ function App() {
   }
 
   const keepsakePhotos = displayPhotosForTemplate(activeTemplate, sessionPhotos)
-  const physicalVideoDevices = videoDevices.filter(device => !isVirtualCameraDevice(device))
+  const cameraSelectDevices = videoInputsForCameraSelect(videoDevices, selectedDeviceId)
   const customizePreviewScale =
     activeTemplate.layout === 'collage' ? 'scale-[0.58] sm:scale-[0.66]' : 'scale-[0.68] sm:scale-[0.76]'
   const revealStageScale = editKeepsake
@@ -1201,8 +1236,8 @@ function App() {
               </button>
               <p className="font-mono text-sm text-[#344957]">{BOOTH.ui.intro}</p>
               <TemplatePicker selectedId={templateId} onSelect={selectTemplate} />
-              {physicalVideoDevices.length > 0 && (
-                <CameraSelect devices={physicalVideoDevices} value={selectedDeviceId} onChange={selectCameraDevice} variant="intro" />
+              {cameraSelectDevices.length > 0 && (
+                <CameraSelect devices={cameraSelectDevices} value={selectedDeviceId} onChange={selectCameraDevice} variant="intro" />
               )}
             </div>
           </div>}
@@ -1247,9 +1282,9 @@ function App() {
           {stage === 'capture' && !cameraFallback && <div ref={capture} tabIndex={-1} aria-label={BOOTH.ui.countdown} className={`relative isolate grid min-h-0 flex-1 place-items-center overflow-hidden text-paper outline-none ${count === 0 ? 'bg-black' : 'bg-[#222025]'}`}>
             <div className="absolute top-3 right-3 left-3 z-40 flex flex-wrap items-start justify-between gap-2">
               <FilterSelect value={filmFilter} onChange={setFilmFilter} />
-              {physicalVideoDevices.length > 0 && (
+              {cameraSelectDevices.length > 0 && (
                 <div className="ml-auto flex max-w-[min(100%,16rem)] justify-end">
-                  <CameraSelect devices={physicalVideoDevices} value={selectedDeviceId} onChange={selectCameraDevice} variant="dark" />
+                  <CameraSelect devices={cameraSelectDevices} value={selectedDeviceId} onChange={selectCameraDevice} variant="dark" />
                 </div>
               )}
             </div>
