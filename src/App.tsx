@@ -375,11 +375,33 @@ function KeepsakeFrame({
   )
 }
 
-function FilterPills({ value, onChange }: { value: FilmFilterId; onChange: (id: FilmFilterId) => void }) {
+function FilterPills({
+  value,
+  onChange,
+  variant = 'pills',
+}: {
+  value: FilmFilterId
+  onChange: (id: FilmFilterId) => void
+  variant?: 'pills' | 'grid'
+}) {
+  const labelClass =
+    variant === 'grid'
+      ? 'font-mono text-[9px] font-semibold tracking-[.16em] text-muted uppercase'
+      : 'text-center font-mono text-[9px] font-semibold tracking-[.16em] text-muted uppercase'
+
+  const buttonClass = (active: boolean) =>
+    variant === 'grid'
+      ? `grid h-full min-h-11 w-full grid-rows-[1fr_auto] place-items-center gap-1 rounded-md border px-1.5 py-2 text-center font-mono text-[9px] leading-tight tracking-wide transition-colors sm:text-[10px] ${active ? 'border-ink bg-petal text-ink shadow-[2px_2px_0_#32272b33]' : 'border-ink/20 bg-paper/80 text-muted hover:border-ink/35'} ${tapBtn}`
+      : `rounded-full border px-2 py-1 font-mono text-[9px] tracking-wide transition-colors sm:text-[10px] ${active ? 'border-ink bg-petal text-ink shadow-[1px_2px_0_#32272b33]' : 'border-ink/20 bg-paper/80 text-muted hover:border-ink/35'} ${tapBtn}`
+
   return (
-    <div className="grid w-full gap-1">
-      <span className="text-center font-mono text-[9px] font-semibold tracking-[.16em] text-muted uppercase">{BOOTH.ui.filterSelect}</span>
-      <div className="flex flex-wrap justify-center gap-1">
+    <div className="grid w-full gap-2">
+      <span className={labelClass}>{BOOTH.ui.filterSelect}</span>
+      <div
+        className={variant === 'grid' ? 'grid grid-cols-2 gap-3 sm:grid-cols-4' : 'flex flex-wrap justify-center gap-1'}
+        role="group"
+        aria-label={BOOTH.ui.filterSelect}
+      >
         {FILM_FILTER_OPTIONS.map(option => {
           const active = value === option.id
           return (
@@ -388,9 +410,9 @@ function FilterPills({ value, onChange }: { value: FilmFilterId; onChange: (id: 
               type="button"
               aria-pressed={active}
               onClick={() => onChange(option.id)}
-              className={`rounded-full border px-2 py-1 font-mono text-[9px] tracking-wide transition-colors sm:text-[10px] ${active ? 'border-ink bg-petal text-ink shadow-[1px_2px_0_#32272b33]' : 'border-ink/20 bg-paper/80 text-muted hover:border-ink/35'} ${tapBtn}`}
+              className={buttonClass(active)}
             >
-              {option.label}
+              <span className="line-clamp-2 w-full overflow-hidden text-ellipsis">{option.label}</span>
             </button>
           )
         })}
@@ -413,11 +435,60 @@ function TemplatePicker({
       ? 'font-mono text-[9px] font-semibold tracking-[.16em] text-[#4a5f6d]/85 uppercase'
       : 'text-center font-mono text-[9px] font-semibold tracking-[.16em] text-muted uppercase'
 
+  const thumb = (template: PhotoboothTemplate) => (
+    <span
+      className="grid h-5 w-9 shrink-0 overflow-hidden rounded-sm border"
+      style={{ borderColor: template.borderColor, background: template.stripBg }}
+      aria-hidden="true"
+    >
+      {template.layout === 'collage' ? (
+        <span className="grid h-full grid-cols-2 grid-rows-2 gap-px p-px">
+          {[0, 1, 2, 3].map(slot => (
+            <span key={slot} className="bg-ink/20" />
+          ))}
+        </span>
+      ) : (
+        <span className="flex h-full flex-col gap-px p-px">
+          {[0, 1, 2].map(slot => (
+            <span key={slot} className="min-h-0 flex-1 bg-ink/20" />
+          ))}
+        </span>
+      )}
+    </span>
+  )
+
+  if (variant === 'customize') {
+    return (
+      <div className="grid w-full gap-2">
+        <span className={labelClass}>{BOOTH.ui.templateLabel}</span>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" role="listbox" aria-label={BOOTH.ui.templateLabel}>
+          {PHOTOBOOTH_TEMPLATES.map(template => {
+            const active = selectedId === template.id
+            return (
+              <button
+                key={template.id}
+                type="button"
+                role="option"
+                aria-selected={active}
+                aria-label={template.name}
+                onClick={() => onSelect(template.id)}
+                className={`grid h-full min-h-11 w-full grid-rows-[auto_1fr] place-items-center gap-1.5 rounded-md border px-2 py-2.5 text-center transition-[box-shadow,background-color] ${active ? 'border-ink bg-paper shadow-[2px_2px_0_#32272b]' : 'border-ink/20 bg-paper/65 hover:bg-paper/90'} ${tapBtn}`}
+              >
+                {thumb(template)}
+                <span className="line-clamp-2 w-full overflow-hidden font-mono text-[9px] leading-tight tracking-wide sm:text-[10px]">
+                  {template.name}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="grid w-full max-w-[min(100%,19rem)] justify-items-center gap-1">
-      <span className={labelClass}>
-        {BOOTH.ui.templateLabel}
-      </span>
+      <span className={labelClass}>{BOOTH.ui.templateLabel}</span>
       <div
         className="flex w-full gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         role="listbox"
@@ -435,25 +506,7 @@ function TemplatePicker({
               onClick={() => onSelect(template.id)}
               className={`flex shrink-0 flex-col items-center gap-0.5 rounded-full border px-2 py-1 transition-[box-shadow,background-color] ${active ? 'border-ink bg-paper shadow-[2px_2px_0_#32272b]' : 'border-ink/20 bg-paper/65 hover:bg-paper/90'} ${tapBtn}`}
             >
-              <span
-                className="grid h-4 w-7 overflow-hidden rounded-sm border"
-                style={{ borderColor: template.borderColor, background: template.stripBg }}
-                aria-hidden="true"
-              >
-                {template.layout === 'collage' ? (
-                  <span className="grid h-full grid-cols-2 grid-rows-2 gap-px p-px">
-                    {[0, 1, 2, 3].map(slot => (
-                      <span key={slot} className="bg-ink/20" />
-                    ))}
-                  </span>
-                ) : (
-                  <span className="flex h-full flex-col gap-px p-px">
-                    {[0, 1, 2].map(slot => (
-                      <span key={slot} className="min-h-0 flex-1 bg-ink/20" />
-                    ))}
-                  </span>
-                )}
-              </span>
+              {thumb(template)}
               <span className="max-w-[4.75rem] truncate font-mono text-[8px] tracking-wide">{template.name}</span>
             </button>
           )
@@ -1126,8 +1179,10 @@ function App() {
 
   const keepsakePhotos = displayPhotosForTemplate(activeTemplate, sessionPhotos)
   const cameraSelectDevices = videoInputsForCameraSelect(videoDevices, selectedDeviceId)
-  const customizePreviewScale =
-    activeTemplate.layout === 'collage' ? 'scale-[0.58] sm:scale-[0.66]' : 'scale-[0.68] sm:scale-[0.76]'
+  const customizePreviewMaxWidth =
+    activeTemplate.layout === 'collage'
+      ? 'w-full max-w-[12.75rem] sm:max-w-[14rem]'
+      : 'w-full max-w-[11.25rem] sm:max-w-[12.5rem]'
   const revealStageScale = editKeepsake
     ? 'scale-[0.72] sm:scale-[0.78]'
     : activeTemplate.layout === 'collage'
@@ -1212,7 +1267,7 @@ function App() {
 
         <section
           aria-label={BOOTH.brand}
-          className="flex h-[calc(100dvh-6.25rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] max-h-[746px] w-full max-w-[520px] min-h-0 flex-col overflow-hidden bg-paper max-sm:max-h-none max-sm:rounded-none max-sm:shadow-none sm:h-[clamp(540px,calc(100dvh-10rem),746px)] sm:rounded-[21px] sm:border-[1.5px] sm:border-ink sm:shadow-[6px_7px_0_#ead1d1]"
+          className={`flex h-[calc(100dvh-6.25rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] max-h-[746px] w-full min-h-0 flex-col overflow-hidden bg-paper max-sm:max-h-none max-sm:rounded-none max-sm:shadow-none sm:h-[clamp(540px,calc(100dvh-10rem),820px)] sm:rounded-[21px] sm:border-[1.5px] sm:border-ink sm:shadow-[6px_7px_0_#ead1d1] ${stage === 'customize' ? 'max-w-4xl sm:max-h-[min(820px,calc(100dvh-7rem))]' : 'max-w-[520px]'}`}
         >
           <div className="grid h-10 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b-[1.5px] border-ink bg-petal px-3 sm:h-12 sm:px-4">
             <div className="flex gap-1.5" aria-hidden="true">
@@ -1364,48 +1419,55 @@ function App() {
             <div
               ref={customizePanel}
               tabIndex={-1}
-              className="grain relative isolate flex min-h-0 flex-1 flex-col justify-between overflow-hidden bg-[#efe6dc] px-3 pt-3 pb-3 outline-none sm:px-4 sm:pt-4 sm:pb-4"
+              className="grain relative isolate flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto bg-[#efe6dc] p-6 outline-none sm:gap-6 sm:overflow-hidden sm:p-8"
             >
-              <header className="shrink-0 text-center">
+              <header className="shrink-0 text-center md:text-left">
                 <h2 className="font-display text-xl leading-tight sm:text-2xl">{BOOTH.ui.customizeTitle}</h2>
-                <p className="mt-0.5 font-mono text-[10px] tracking-[.08em] text-muted sm:text-xs">{BOOTH.ui.customizeHint}</p>
+                <p className="mt-1 font-mono text-[10px] tracking-[.08em] text-muted sm:text-xs">{BOOTH.ui.customizeHint}</p>
               </header>
 
-              <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden py-1">
-                <div className={`origin-center ${customizePreviewScale} ${printStripWidth} max-h-full`}>
-                  <KeepsakeFrame
-                    date={date}
-                    photos={keepsakePhotos}
-                    caption={keepsake.stripCaption}
-                    template={activeTemplate}
-                    filmFilter={filmFilter}
+              <div className="grid min-h-0 flex-1 gap-6 md:grid-cols-[260px_minmax(0,1fr)] md:items-start md:gap-8">
+                <div className="flex min-h-0 items-center justify-center md:sticky md:top-0 md:self-start">
+                  <div
+                    className="flex w-full max-w-md items-center justify-center rounded-xl border border-ink/10 bg-ink/[0.035] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] sm:p-6 md:aspect-[3/4] md:max-w-none md:min-h-[min(68dvh,520px)] md:p-6"
+                    aria-label="Photo strip preview"
+                  >
+                    <div className={`mx-auto shrink-0 ${customizePreviewMaxWidth}`}>
+                      <KeepsakeFrame
+                        date={date}
+                        photos={keepsakePhotos}
+                        caption={keepsake.stripCaption}
+                        template={activeTemplate}
+                        filmFilter={filmFilter}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid w-full shrink-0 gap-6 md:min-h-0 md:overflow-y-auto md:pr-0.5">
+                  <TemplatePicker
+                    selectedId={templateId}
+                    onSelect={id => selectTemplate(id, { resetCaption: true })}
+                    variant="customize"
                   />
+                  <FilterPills value={filmFilter} onChange={setFilmFilter} variant="grid" />
+                  <label className="grid w-full gap-2">
+                    <span className="font-mono text-[9px] font-semibold tracking-[.16em] text-muted uppercase">Caption</span>
+                    <input
+                      value={keepsake.stripCaption}
+                      onChange={e => setKeepsake(k => ({ ...k, stripCaption: e.target.value }))}
+                      className={`tap-target h-11 w-full rounded-md border border-ink/20 bg-paper px-3 font-note text-base text-ink outline-none focus:border-ink/45 ${tapBtn}`}
+                      maxLength={48}
+                    />
+                  </label>
                 </div>
               </div>
 
-              <div className="grid shrink-0 gap-2 border-t border-ink/15 pt-2">
-                <TemplatePicker
-                  selectedId={templateId}
-                  onSelect={id => selectTemplate(id, { resetCaption: true })}
-                  variant="customize"
-                />
-                <FilterPills value={filmFilter} onChange={setFilmFilter} />
-                <label className="grid gap-0.5">
-                  <span className="font-mono text-[9px] font-semibold tracking-[.14em] text-muted uppercase">Caption</span>
-                  <input
-                    value={keepsake.stripCaption}
-                    onChange={e => setKeepsake(k => ({ ...k, stripCaption: e.target.value }))}
-                    className="tap-target rounded-md border border-ink/20 bg-paper px-2.5 py-2 font-note text-base text-ink outline-none focus:border-ink/45"
-                    maxLength={48}
-                  />
-                </label>
-              </div>
-
-              <footer className="mt-2 flex shrink-0 items-center justify-between gap-2">
+              <footer className="flex shrink-0 flex-col-reverse gap-3 border-t border-ink/15 pt-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <button
                   type="button"
                   onClick={retakeFromCustomize}
-                  className={`inline-flex min-h-10 items-center gap-1 font-mono text-xs text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose sm:text-sm ${tapBtn}`}
+                  className={`inline-flex min-h-11 items-center justify-center gap-1.5 self-start font-mono text-xs text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose sm:text-sm ${tapBtn}`}
                 >
                   <Arrow back />
                   {BOOTH.ui.retakeCustomize}
@@ -1413,7 +1475,7 @@ function App() {
                 <button
                   type="button"
                   onClick={proceedToTray}
-                  className={`grid h-11 min-w-[9.5rem] grid-cols-[1fr_auto] items-center gap-2 rounded-md border-[1.5px] border-ink bg-paper px-4 font-mono text-sm font-semibold tracking-[.14em] text-ink shadow-[3px_4px_0_#32272b] transition-[translate] hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_#32272b] sm:h-12 ${tapBtn}`}
+                  className={`grid min-h-11 w-full grid-cols-[1fr_auto] items-center gap-2 rounded-md border-[1.5px] border-ink bg-paper px-4 font-mono text-sm font-semibold tracking-[.14em] text-ink shadow-[3px_4px_0_#32272b] transition-[translate] hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_#32272b] sm:w-auto sm:min-w-[10.5rem] ${tapBtn}`}
                 >
                   {BOOTH.ui.printStrip}
                   <Arrow />
