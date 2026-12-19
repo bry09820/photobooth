@@ -562,7 +562,7 @@ function BoothToast({ message, variant = 'success' }: { message: string; variant
   return (
     <div
       role="status"
-      className={`pointer-events-none fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-[60] max-w-[min(92vw,20rem)] -translate-x-1/2 rounded-md border-[1.5px] px-3 py-2 text-center font-mono text-[11px] tracking-[.06em] shadow-[3px_4px_0_#33262b22] sm:text-xs ${
+      className={`pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] left-1/2 z-[60] max-w-[min(92vw,20rem)] -translate-x-1/2 rounded-md border-[1.5px] px-3 py-2 text-center font-mono text-[11px] tracking-[.06em] shadow-[3px_4px_0_#33262b22] md:bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] sm:text-xs ${
         variant === 'error' ? 'border-rose/60 bg-paper text-rose' : 'border-ink/35 bg-paper/95 text-ink'
       }`}
     >
@@ -1249,8 +1249,10 @@ function App() {
     }
   }
 
+  const wideBoothStage = stage === 'customize' || stage === 'reveal'
+
   return (
-    <main className="relative isolate mx-auto flex min-h-[100dvh] w-full max-w-[1600px] flex-1 flex-col overflow-x-hidden px-0 sm:px-8">
+    <main className="relative isolate mx-auto flex min-h-[100dvh] w-full max-w-[1600px] flex-1 flex-col overflow-x-hidden px-0 lg:px-8">
       {toast && <BoothToast message={toast.message} variant={toast.variant} />}
       {sharedStrip && (
         <div className="fixed inset-0 z-[55] grid place-items-center bg-ink/40 px-4 backdrop-blur-[2px]">
@@ -1285,19 +1287,19 @@ function App() {
           </div>
         </div>
       )}
-      <header className="mx-auto flex h-14 w-full max-w-[1320px] shrink-0 items-center justify-between gap-2 border-b border-ink/20 px-3 sm:h-18 sm:gap-3 sm:px-0">
+      <header className="mx-auto hidden h-14 w-full max-w-[1320px] shrink-0 items-center justify-between gap-2 border-b border-ink/20 px-3 md:flex md:h-18 md:gap-3 md:px-0">
         <div className="flex items-center gap-2.5">
           <span className="grid size-8 shrink-0 place-items-center rounded-[7px] border-[1.5px] border-ink bg-petal"><Heart className="size-[17px] text-ink" /></span>
-          <h1 className="font-display text-[21px] leading-none tracking-[-.04em] sm:text-[26px]">{BOOTH.brand}<span className="text-rose">.</span></h1>
+          <h1 className="font-display text-[21px] leading-none tracking-[-.04em] md:text-[26px]">{BOOTH.brand}<span className="text-rose">.</span></h1>
         </div>
         <div className="flex items-center gap-2">
           <SoundToggle muted={soundMuted} onToggle={toggleSound} />
-          <span className="hidden font-mono text-sm tracking-[.12em] text-muted sm:block">{BOOTH.edition} <span className="ml-2 text-rose">✦</span></span>
-          <span className="shrink-0 font-mono text-xs tracking-wide text-muted sm:hidden">{BOOTH.number}</span>
+          <span className="hidden font-mono text-sm tracking-[.12em] text-muted lg:block">{BOOTH.edition} <span className="ml-2 text-rose">✦</span></span>
+          <span className="shrink-0 font-mono text-xs tracking-wide text-muted lg:hidden">{BOOTH.number}</span>
         </div>
       </header>
 
-      <div className="relative mx-auto flex w-full min-h-0 flex-1 items-stretch justify-center py-0 sm:items-center sm:py-5">
+      <div className="relative mx-auto flex w-full min-h-0 flex-1 items-stretch justify-center max-md:min-h-[100dvh] md:items-center md:py-4 xl:py-5">
         <aside aria-hidden="true" className="absolute top-[43%] right-[calc(50%+295px)] hidden w-37 -rotate-9 text-center text-rose lg:block">
           <p className="whitespace-pre-line font-note text-[32px] leading-[.86]">{BOOTH.aside}</p>
           <svg viewBox="0 0 94 38" className="mt-3 ml-14 w-23 rotate-9" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4c18 30 57 35 86 15m-14-2 14 2-6 12" /></svg>
@@ -1309,14 +1311,19 @@ function App() {
 
         <section
           aria-label={BOOTH.brand}
-          className={`flex h-[calc(100dvh-6.25rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] max-h-[746px] w-full min-h-0 flex-col overflow-hidden bg-paper max-sm:max-h-none max-sm:rounded-none max-sm:shadow-none sm:h-[clamp(540px,calc(100dvh-10rem),820px)] sm:rounded-[21px] sm:border-[1.5px] sm:border-ink sm:shadow-[6px_7px_0_#ead1d1] ${stage === 'customize' || stage === 'reveal' ? 'max-w-4xl sm:max-h-[min(820px,calc(100dvh-7rem))]' : 'max-w-[520px]'}`}
+          className={`flex w-full min-h-0 flex-col overflow-hidden bg-paper max-md:max-w-none max-md:min-h-[100dvh] max-md:h-[100dvh] max-md:max-h-none max-md:rounded-none max-md:border-0 max-md:shadow-none md:max-w-[540px] md:rounded-[21px] md:border-[1.5px] md:border-ink md:shadow-[6px_7px_0_#ead1d1] md:h-[clamp(520px,calc(100dvh-7.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)),820px)] md:max-h-[min(820px,calc(100dvh-7rem))] lg:max-w-[680px] xl:h-[clamp(540px,calc(100dvh-10rem),820px)] ${wideBoothStage ? 'xl:max-w-4xl xl:max-h-[min(820px,calc(100dvh-7rem))]' : 'xl:max-w-[520px] xl:max-h-[746px]'}`}
         >
           <div className="grid h-10 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b-[1.5px] border-ink bg-petal px-3 sm:h-12 sm:px-4">
             <div className="flex gap-1.5" aria-hidden="true">
               {['bg-[#d97f9b]', 'bg-paper', 'bg-[#afcbb9]'].map(color => <span key={color} className={`size-2 rounded-full border border-ink ${color}`} />)}
             </div>
             <span className="font-mono text-xs font-semibold tracking-[.07em] uppercase sm:text-sm">{BOOTH.brand}</span>
-            <span aria-label={`Step ${states.indexOf(stage) + 1} of 5`} className="justify-self-end font-mono text-xs tabular-nums text-muted sm:text-sm">0{states.indexOf(stage) + 1}<span aria-hidden="true"> / 05</span></span>
+            <div className="flex items-center justify-self-end gap-2">
+              <div className="md:hidden">
+                <SoundToggle muted={soundMuted} onToggle={toggleSound} />
+              </div>
+              <span aria-label={`Step ${states.indexOf(stage) + 1} of 5`} className="font-mono text-xs tabular-nums text-muted sm:text-sm">0{states.indexOf(stage) + 1}<span aria-hidden="true"> / 05</span></span>
+            </div>
           </div>
 
           {stage === 'intro' && (
@@ -1325,7 +1332,7 @@ function App() {
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-x-0 bottom-0 h-[min(5.25rem,17%)] border-t border-[#91a8b6] bg-[#bfd3df] sm:h-[min(5.75rem,15%)]"
               />
-              <div className="relative z-10 mx-auto flex w-full min-h-0 flex-1 flex-col items-center justify-center gap-3 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:gap-4 sm:px-5 sm:py-4 sm:pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
+              <div className="stage-safe-x relative z-10 mx-auto flex w-full min-h-0 flex-1 flex-col items-center justify-center gap-3 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] md:gap-4 md:px-5 md:py-4 md:pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
                 <p className="flex shrink-0 items-center gap-2.5 text-center font-mono text-sm font-medium tracking-[.10em] text-[#364b58]">
                   <span aria-hidden="true">✦</span>
                   {BOOTH.marquee}
@@ -1365,7 +1372,7 @@ function App() {
             </div>
           )}
 
-          {stage === 'capture' && cameraFallback && <div ref={capture} tabIndex={-1} className="grain relative isolate flex min-h-0 flex-1 flex-col items-center justify-center gap-5 bg-[#222025] px-6 text-paper outline-none">
+          {stage === 'capture' && cameraFallback && <div ref={capture} tabIndex={-1} className="grain stage-safe-x relative isolate flex min-h-0 flex-1 flex-col items-center justify-center gap-5 bg-[#222025] py-4 text-paper outline-none md:px-6">
             <div className="relative z-10 grid max-w-sm justify-items-center gap-3 text-center">
               <Heart className="size-8 text-petal" />
               <h2 className="font-display text-2xl">{BOOTH.ui.cameraErrorTitle}</h2>
@@ -1403,7 +1410,7 @@ function App() {
           </div>}
 
           {stage === 'capture' && !cameraFallback && <div ref={capture} tabIndex={-1} aria-label={BOOTH.ui.countdown} className={`relative isolate grid min-h-0 flex-1 place-items-center overflow-x-hidden overflow-y-hidden text-paper outline-none ${count === 0 ? 'bg-black' : 'bg-[#222025]'}`}>
-            <div className="absolute top-0 right-0 left-0 z-40 overflow-x-hidden px-3 py-2">
+            <div className="stage-safe-x absolute top-0 right-0 left-0 z-40 overflow-x-hidden py-2">
               <div className="flex w-full items-center justify-between gap-2">
                 <div className="w-[150px] min-w-0 shrink-0 sm:w-[175px]">
                   <FilterSelect value={filmFilter} onChange={setFilmFilter} compact />
@@ -1422,10 +1429,12 @@ function App() {
               </div>
             </div>
             {streamError && (
-              <div role="alert" className="absolute top-11 right-3 left-3 z-40 rounded-md border border-petal/50 bg-[#1a191c]/90 px-3 py-2 text-left sm:top-12">
-                <p className="font-mono text-[10px] font-semibold tracking-[.14em] text-petal uppercase">{BOOTH.ui.streamErrorTitle}</p>
-                <p className="mt-1 font-mono text-xs text-paper">{streamError.reason}</p>
-                <p className="mt-0.5 font-mono text-[10px] text-paper/75">{streamError.hint}</p>
+              <div className="stage-safe-x pointer-events-none absolute top-11 right-0 left-0 z-40 sm:top-12">
+                <div role="alert" className="pointer-events-auto rounded-md border border-petal/50 bg-[#1a191c]/90 px-3 py-2 text-left">
+                  <p className="font-mono text-[10px] font-semibold tracking-[.14em] text-petal uppercase">{BOOTH.ui.streamErrorTitle}</p>
+                  <p className="mt-1 font-mono text-xs text-paper">{streamError.reason}</p>
+                  <p className="mt-0.5 font-mono text-[10px] text-paper/75">{streamError.hint}</p>
+                </div>
               </div>
             )}
             <video
@@ -1502,7 +1511,7 @@ function App() {
             <div
               ref={customizePanel}
               tabIndex={-1}
-              className="grain relative isolate flex min-h-0 flex-1 flex-col overflow-hidden bg-[#efe6dc] px-5 py-4 outline-none sm:px-7 sm:py-5"
+              className="grain stage-safe-x relative isolate flex min-h-0 flex-1 flex-col overflow-hidden bg-[#efe6dc] py-4 outline-none md:px-7 md:py-5"
             >
               <header className="mb-3 shrink-0 text-center md:text-left">
                 <h2 className="font-display text-xl leading-tight sm:text-2xl">{BOOTH.ui.customizeTitle}</h2>
@@ -1577,7 +1586,7 @@ function App() {
             </div>
           )}
 
-          {stage === 'tray' && <div className="grain relative isolate flex min-h-0 flex-1 flex-col items-center bg-[#f9dce3] px-3 pt-6 sm:px-5 sm:pt-13">
+          {stage === 'tray' && <div className="grain stage-safe-x relative isolate flex min-h-0 flex-1 flex-col items-center bg-[#f9dce3] pt-6 md:px-5 md:pt-13">
             <div ref={status} tabIndex={-1} role="status" className="relative mb-5 flex min-h-7 items-center gap-2 text-center font-mono text-sm text-muted outline-none sm:mb-7">
               {!ready && <span aria-hidden="true" className="indicator size-2 rounded-full border border-ink" />}
               {ready ? BOOTH.ui.takePrint : BOOTH.ui.printing}
@@ -1593,7 +1602,7 @@ function App() {
           </div>}
 
           {stage === 'reveal' && (
-            <div className="grain relative isolate flex min-h-0 flex-1 flex-col gap-2 overflow-hidden bg-[#f8dce4] px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:gap-3 sm:px-7 sm:py-4 sm:pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
+            <div className="grain stage-safe-x relative isolate flex min-h-0 flex-1 flex-col gap-2 overflow-hidden bg-[#f8dce4] py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] md:gap-3 md:px-7 md:py-4 md:pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
               <header className="grid shrink-0 justify-items-center gap-1.5 pt-0.5 text-center">
                 <p className="font-mono text-[11px] tracking-[.085em] text-muted sm:text-xs">{BOOTH.ui.reveal}</p>
                 <button
@@ -1752,7 +1761,7 @@ function App() {
         </section>
       </div>
 
-      <footer className="flex h-9 shrink-0 items-start justify-center gap-2 px-3 pt-1 font-mono text-[10px] tracking-[.12em] text-muted sm:h-12 sm:px-0 sm:pt-1.5 sm:text-sm sm:tracking-[.15em]">
+      <footer className="hidden h-9 shrink-0 items-start justify-center gap-2 px-3 pt-1 font-mono text-[10px] tracking-[.12em] text-muted md:flex md:h-12 md:px-0 md:pt-1.5 md:text-sm md:tracking-[.15em]">
         <Heart className="mt-0.5 size-3.5 text-rose" />{BOOTH.footer}
       </footer>
     </main>

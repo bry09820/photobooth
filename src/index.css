@@ -70,6 +70,11 @@
   -webkit-overflow-scrolling: touch;
 }
 
+@utility stage-safe-x {
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+}
+
 @layer base {
   html,
   body {
