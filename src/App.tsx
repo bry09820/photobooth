@@ -149,11 +149,13 @@ function CameraSelect({
   value,
   onChange,
   variant = 'light',
+  compact = false,
 }: {
   devices: MediaDeviceInfo[]
   value: string
   onChange: (deviceId: string) => void
   variant?: 'light' | 'dark' | 'intro'
+  compact?: boolean
 }) {
   if (devices.length === 0) return null
 
@@ -164,16 +166,21 @@ function CameraSelect({
         ? 'w-full max-w-[15.5rem] border-ink/15 bg-paper/65 text-[#4a5f6d]'
         : 'border-ink/25 bg-paper/90 text-ink backdrop-blur-sm'
 
-  const pad = variant === 'intro' ? 'gap-1.5 rounded-full px-2 py-1' : 'gap-2 rounded-md px-2.5 py-1.5'
+  const pad = compact
+    ? 'h-8 gap-1.5 overflow-hidden rounded-md px-2.5 sm:h-9'
+    : variant === 'intro'
+      ? 'min-h-[40px] gap-1.5 rounded-full px-2 py-1'
+      : 'min-h-[40px] gap-2 rounded-md px-2.5 py-1.5'
 
-  const selectClass =
-    'tap-target min-h-[40px] w-full min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent font-mono text-[16px] outline-none sm:text-xs'
+  const selectClass = compact
+    ? 'tap-target h-full min-w-0 flex-1 cursor-pointer overflow-hidden border-0 bg-transparent font-mono text-[16px] text-ellipsis whitespace-nowrap outline-none sm:text-xs'
+    : 'tap-target min-h-[40px] w-full min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent font-mono text-[16px] outline-none sm:text-xs'
 
   return (
-    <label className={`flex min-h-[40px] w-full items-center border ${pad} ${shell}`}>
+    <label className={`flex w-full min-w-0 items-center border ${pad} ${shell}`}>
       {variant === 'intro'
         ? <CameraGlyph className="size-3.5 shrink-0 opacity-70" />
-        : <span className="max-w-[5.5rem] shrink-0 truncate font-mono text-[10px] font-semibold tracking-[.14em] uppercase opacity-80 sm:max-w-none">{BOOTH.ui.cameraSelect}</span>}
+        : <span className="shrink-0 truncate font-mono text-[10px] font-semibold tracking-[.14em] uppercase opacity-80">{BOOTH.ui.cameraSelect}</span>}
       <select
         value={value}
         onChange={e => onChange(e.target.value)}
@@ -181,7 +188,7 @@ function CameraSelect({
         aria-label={BOOTH.ui.cameraSelect}
       >
         {devices.map((device, index) => (
-          <option key={device.deviceId} value={device.deviceId} className="text-ink">
+          <option key={device.deviceId} value={device.deviceId} className="truncate text-ink">
             {videoInputLabel(device, index)}
           </option>
         ))}
@@ -193,21 +200,33 @@ function CameraSelect({
 function FilterSelect({
   value,
   onChange,
+  compact = false,
 }: {
   value: FilmFilterId
   onChange: (id: FilmFilterId) => void
+  compact?: boolean
 }) {
+  const shell = compact
+    ? 'h-8 gap-1 overflow-hidden px-2.5 text-xs sm:h-9'
+    : 'min-h-[40px] gap-1.5 px-2 py-1.5'
+
+  const selectClass = compact
+    ? 'tap-target h-full min-w-0 flex-1 cursor-pointer overflow-hidden border-0 bg-transparent font-mono text-[16px] text-ellipsis whitespace-nowrap outline-none sm:text-xs'
+    : 'tap-target min-h-[40px] w-full min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent font-mono text-[16px] outline-none sm:text-xs'
+
   return (
-    <label className="flex min-h-[40px] w-full items-center gap-1.5 rounded-md border border-paper/35 bg-[#1a191c]/85 px-2 py-1.5 text-paper backdrop-blur-sm">
-      <span className="max-w-[4.5rem] shrink-0 truncate font-mono text-[10px] font-semibold tracking-[.14em] uppercase opacity-80 sm:max-w-none">{BOOTH.ui.filterSelect}</span>
+    <label
+      className={`flex w-full min-w-0 items-center rounded-md border border-paper/35 bg-[#1a191c]/85 text-paper backdrop-blur-sm ${shell}`}
+    >
+      <span className="shrink-0 truncate font-mono text-[10px] font-semibold tracking-[.14em] uppercase opacity-80">{BOOTH.ui.filterSelect}</span>
       <select
         value={value}
         onChange={e => onChange(e.target.value as FilmFilterId)}
-        className="tap-target min-h-[40px] w-full min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent font-mono text-[16px] outline-none sm:text-xs"
+        className={selectClass}
         aria-label={BOOTH.ui.filterSelect}
       >
         {FILM_FILTER_OPTIONS.map(option => (
-          <option key={option.id} value={option.id} className="text-ink">
+          <option key={option.id} value={option.id} className="truncate text-ink">
             {option.label}
           </option>
         ))}
@@ -1379,19 +1398,27 @@ function App() {
             </div>
           </div>}
 
-          {stage === 'capture' && !cameraFallback && <div ref={capture} tabIndex={-1} aria-label={BOOTH.ui.countdown} className={`relative isolate grid min-h-0 flex-1 place-items-center overflow-hidden text-paper outline-none ${count === 0 ? 'bg-black' : 'bg-[#222025]'}`}>
-            <div className="absolute top-3 right-3 left-3 z-40 flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div className="w-full min-w-0 sm:flex-1">
-                <FilterSelect value={filmFilter} onChange={setFilmFilter} />
-              </div>
-              {cameraSelectDevices.length > 0 && (
-                <div className="w-full min-w-0 sm:flex-1">
-                  <CameraSelect devices={cameraSelectDevices} value={selectedDeviceId} onChange={selectCameraDevice} variant="dark" />
+          {stage === 'capture' && !cameraFallback && <div ref={capture} tabIndex={-1} aria-label={BOOTH.ui.countdown} className={`relative isolate grid min-h-0 flex-1 place-items-center overflow-x-hidden overflow-y-hidden text-paper outline-none ${count === 0 ? 'bg-black' : 'bg-[#222025]'}`}>
+            <div className="absolute top-0 right-0 left-0 z-40 overflow-x-hidden px-3 py-2">
+              <div className="flex w-full items-center justify-between gap-2">
+                <div className="w-[150px] min-w-0 shrink-0 sm:w-[175px]">
+                  <FilterSelect value={filmFilter} onChange={setFilmFilter} compact />
                 </div>
-              )}
+                {cameraSelectDevices.length > 0 && (
+                  <div className="min-w-0 flex-1 max-w-[260px]">
+                    <CameraSelect
+                      devices={cameraSelectDevices}
+                      value={selectedDeviceId}
+                      onChange={selectCameraDevice}
+                      variant="dark"
+                      compact
+                    />
+                  </div>
+                )}
+              </div>
             </div>
             {streamError && (
-              <div role="alert" className="absolute top-[5.25rem] right-3 left-3 z-40 rounded-md border border-petal/50 bg-[#1a191c]/90 px-3 py-2 text-left sm:top-16">
+              <div role="alert" className="absolute top-11 right-3 left-3 z-40 rounded-md border border-petal/50 bg-[#1a191c]/90 px-3 py-2 text-left sm:top-12">
                 <p className="font-mono text-[10px] font-semibold tracking-[.14em] text-petal uppercase">{BOOTH.ui.streamErrorTitle}</p>
                 <p className="mt-1 font-mono text-xs text-paper">{streamError.reason}</p>
                 <p className="mt-0.5 font-mono text-[10px] text-paper/75">{streamError.hint}</p>
