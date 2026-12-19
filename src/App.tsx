@@ -269,9 +269,9 @@ function Arrow({ back = false }: { back?: boolean }) {
   return <svg aria-hidden="true" className={`size-[19px] ${back ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h15m-5-5 5 5-5 5" /></svg>
 }
 
-function BoothArt({ nameplate }: { nameplate: string }) {
+function BoothArt({ nameplate, className = 'z-10 block h-full w-full overflow-visible' }: { nameplate: string; className?: string }) {
   return (
-    <svg role="img" aria-label="Illustrated cream and pink photobooth with boots peeking out below the curtain" viewBox="0 0 420 455" className="z-10 block h-full w-full overflow-visible" fill="none">
+    <svg role="img" aria-label="Illustrated cream and pink photobooth with boots peeking out below the curtain" viewBox="0 0 420 455" className={className} fill="none">
       <defs>
         <pattern id="curtain-stripes" width="30" height="240" patternUnits="userSpaceOnUse">
           <path d="M0 0h30v240H0z" fill="#ed99b0" />
@@ -1320,22 +1320,26 @@ function App() {
           </div>
 
           {stage === 'intro' && (
-            <div className="grain relative isolate flex min-h-0 flex-1 flex-col items-center overflow-y-auto overscroll-y-contain scroll-touch bg-skybooth px-4 pt-4 pb-5 sm:pt-7 sm:pb-6">
-              <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-[24%] border-t border-[#91a8b6] bg-[#bfd3df]" />
-              <p className="relative z-10 flex shrink-0 items-center gap-2.5 font-mono text-sm font-medium tracking-[.10em] text-[#364b58]">
-                <span aria-hidden="true">✦</span>
-                {BOOTH.marquee}
-                <span aria-hidden="true">✦</span>
-              </p>
-              <div className="relative z-10 flex min-h-[8rem] w-full max-w-[420px] flex-1 items-center justify-center py-1 max-sm:max-h-[36dvh] sm:min-h-[12rem]">
-                <BoothArt nameplate={keepsake.nameplate} />
-              </div>
-              <div className="relative z-10 mx-auto flex w-full max-w-[min(100%,20rem)] shrink-0 flex-col items-center justify-center gap-3 pt-1 sm:gap-3.5">
+            <div className="grain relative isolate flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain scroll-touch bg-skybooth">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-[min(5.25rem,17%)] border-t border-[#91a8b6] bg-[#bfd3df] sm:h-[min(5.75rem,15%)]"
+              />
+              <div className="relative z-10 mx-auto flex w-full min-h-0 flex-1 flex-col items-center justify-center gap-3 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:gap-4 sm:px-5 sm:py-4 sm:pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
+                <p className="flex shrink-0 items-center gap-2.5 text-center font-mono text-sm font-medium tracking-[.10em] text-[#364b58]">
+                  <span aria-hidden="true">✦</span>
+                  {BOOTH.marquee}
+                  <span aria-hidden="true">✦</span>
+                </p>
+                <BoothArt
+                  nameplate={keepsake.nameplate}
+                  className="z-10 block h-auto w-full max-w-[min(100%,420px)] max-h-[min(36dvh,280px)] shrink-0 overflow-visible sm:max-h-[min(40dvh,320px)]"
+                />
                 <button
                   ref={start}
                   type="button"
                   onClick={begin}
-                  className={`group relative mx-auto flex h-12 w-full max-w-[13rem] items-center justify-center rounded-md border-[1.5px] border-ink bg-paper px-10 text-ink shadow-[3px_4px_0_#32272b] transition-[translate,box-shadow,background-color] hover:-translate-y-0.5 hover:bg-[#fff9ed] active:translate-y-0.5 active:shadow-[1px_1px_0_#32272b] sm:h-13 sm:max-w-[14rem] ${tapBtn}`}
+                  className={`group relative flex h-12 w-full max-w-[13rem] shrink-0 items-center justify-center rounded-md border-[1.5px] border-ink bg-paper px-10 text-ink shadow-[3px_4px_0_#32272b] transition-[translate,box-shadow,background-color] hover:-translate-y-0.5 hover:bg-[#fff9ed] active:translate-y-0.5 active:shadow-[1px_1px_0_#32272b] sm:h-13 sm:max-w-[14rem] ${tapBtn}`}
                 >
                   <span
                     className="indicator absolute top-1/2 left-4 size-2.5 -translate-y-1/2 rounded-full border border-ink"
@@ -1346,9 +1350,9 @@ function App() {
                     <Arrow />
                   </span>
                 </button>
-                <p className="text-center font-mono text-sm text-[#344957]">{BOOTH.ui.intro}</p>
+                <p className="shrink-0 text-center font-mono text-sm text-[#344957]">{BOOTH.ui.intro}</p>
                 {cameraSelectDevices.length > 0 && (
-                  <div className="flex w-full justify-center pt-0.5">
+                  <div className="flex w-full max-w-[min(100%,20rem)] shrink-0 justify-center">
                     <CameraSelect
                       devices={cameraSelectDevices}
                       value={selectedDeviceId}
