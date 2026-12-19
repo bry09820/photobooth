@@ -166,15 +166,18 @@ function CameraSelect({
 
   const pad = variant === 'intro' ? 'gap-1.5 rounded-full px-2 py-1' : 'gap-2 rounded-md px-2.5 py-1.5'
 
+  const selectClass =
+    'tap-target min-h-[40px] w-full min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent font-mono text-[16px] outline-none sm:text-xs'
+
   return (
-    <label className={`flex items-center border ${pad} ${shell}`}>
+    <label className={`flex min-h-[40px] w-full items-center border ${pad} ${shell}`}>
       {variant === 'intro'
         ? <CameraGlyph className="size-3.5 shrink-0 opacity-70" />
-        : <span className="shrink-0 font-mono text-[10px] font-semibold tracking-[.14em] uppercase opacity-80">{BOOTH.ui.cameraSelect}</span>}
+        : <span className="max-w-[5.5rem] shrink-0 truncate font-mono text-[10px] font-semibold tracking-[.14em] uppercase opacity-80 sm:max-w-none">{BOOTH.ui.cameraSelect}</span>}
       <select
         value={value}
         onChange={e => onChange(e.target.value)}
-        className={`tap-target min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent font-mono outline-none ${variant === 'intro' ? 'text-[10px] opacity-90' : 'text-xs'}`}
+        className={`${selectClass} ${variant === 'intro' ? 'opacity-90' : ''}`}
         aria-label={BOOTH.ui.cameraSelect}
       >
         {devices.map((device, index) => (
@@ -195,12 +198,12 @@ function FilterSelect({
   onChange: (id: FilmFilterId) => void
 }) {
   return (
-    <label className="flex max-w-full items-center gap-1.5 rounded-md border border-paper/35 bg-[#1a191c]/85 px-2 py-1.5 text-paper backdrop-blur-sm">
-      <span className="shrink-0 font-mono text-[10px] font-semibold tracking-[.14em] uppercase opacity-80">{BOOTH.ui.filterSelect}</span>
+    <label className="flex min-h-[40px] w-full items-center gap-1.5 rounded-md border border-paper/35 bg-[#1a191c]/85 px-2 py-1.5 text-paper backdrop-blur-sm">
+      <span className="max-w-[4.5rem] shrink-0 truncate font-mono text-[10px] font-semibold tracking-[.14em] uppercase opacity-80 sm:max-w-none">{BOOTH.ui.filterSelect}</span>
       <select
         value={value}
         onChange={e => onChange(e.target.value as FilmFilterId)}
-        className="tap-target min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent font-mono text-xs outline-none"
+        className="tap-target min-h-[40px] w-full min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent font-mono text-[16px] outline-none sm:text-xs"
         aria-label={BOOTH.ui.filterSelect}
       >
         {FILM_FILTER_OPTIONS.map(option => (
@@ -1325,17 +1328,16 @@ function App() {
                   </span>
                 </button>
                 <p className="text-center font-mono text-sm text-[#344957]">{BOOTH.ui.intro}</p>
-                <div className="flex w-full flex-col items-center gap-2.5">
-                  <TemplatePicker selectedId={templateId} onSelect={selectTemplate} />
-                  {cameraSelectDevices.length > 0 && (
+                {cameraSelectDevices.length > 0 && (
+                  <div className="flex w-full justify-center pt-0.5">
                     <CameraSelect
                       devices={cameraSelectDevices}
                       value={selectedDeviceId}
                       onChange={selectCameraDevice}
                       variant="intro"
                     />
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -1378,16 +1380,18 @@ function App() {
           </div>}
 
           {stage === 'capture' && !cameraFallback && <div ref={capture} tabIndex={-1} aria-label={BOOTH.ui.countdown} className={`relative isolate grid min-h-0 flex-1 place-items-center overflow-hidden text-paper outline-none ${count === 0 ? 'bg-black' : 'bg-[#222025]'}`}>
-            <div className="absolute top-3 right-3 left-3 z-40 flex flex-wrap items-start justify-between gap-2">
-              <FilterSelect value={filmFilter} onChange={setFilmFilter} />
+            <div className="absolute top-3 right-3 left-3 z-40 flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="w-full min-w-0 sm:flex-1">
+                <FilterSelect value={filmFilter} onChange={setFilmFilter} />
+              </div>
               {cameraSelectDevices.length > 0 && (
-                <div className="ml-auto flex max-w-[min(100%,16rem)] justify-end">
+                <div className="w-full min-w-0 sm:flex-1">
                   <CameraSelect devices={cameraSelectDevices} value={selectedDeviceId} onChange={selectCameraDevice} variant="dark" />
                 </div>
               )}
             </div>
             {streamError && (
-              <div role="alert" className="absolute top-16 right-3 left-3 z-40 rounded-md border border-petal/50 bg-[#1a191c]/90 px-3 py-2 text-left">
+              <div role="alert" className="absolute top-[5.25rem] right-3 left-3 z-40 rounded-md border border-petal/50 bg-[#1a191c]/90 px-3 py-2 text-left sm:top-16">
                 <p className="font-mono text-[10px] font-semibold tracking-[.14em] text-petal uppercase">{BOOTH.ui.streamErrorTitle}</p>
                 <p className="mt-1 font-mono text-xs text-paper">{streamError.reason}</p>
                 <p className="mt-0.5 font-mono text-[10px] text-paper/75">{streamError.hint}</p>
@@ -1409,7 +1413,7 @@ function App() {
             {cameraReady && <CaptureGrainOverlay />}
             {shutterWhite && <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[35] bg-white opacity-[0.92]" />}
             {cameraReady && count !== null && count > 0 && (
-              <div className="relative z-30 grid justify-items-center gap-5">
+              <div className="relative z-30 flex w-full max-w-sm flex-col items-center gap-5 px-4 text-center">
                 <p className="font-mono text-sm tracking-[.22em]">{BOOTH.ui.shotOf(shotIndex + 1, shotCount)}</p>
                 <p className="font-mono text-xs tracking-[.28em] text-paper/70">{BOOTH.ui.countdown}</p>
                 <div className="grid size-45 place-items-center rounded-full border border-paper/55 ring-1 ring-paper/30 ring-offset-10 ring-offset-transparent sm:size-56" aria-hidden="true">
@@ -1419,24 +1423,28 @@ function App() {
             )}
             {cameraReady && count === 0 && <span className="sr-only" role="status">Shutter</span>}
             {cameraReady && count === null && shotIndex <= lastShotIndex && (
-              <p className="relative z-30 font-mono text-sm tracking-[.22em]">{BOOTH.ui.shotOf(shotIndex + 1, shotCount)}</p>
-            )}
-            {cameraReady && count === null && shotIndex <= lastShotIndex && (
-              <div className="relative z-30 grid justify-items-center gap-3 px-4">
-                <button
-                  type="button"
-                  onClick={userCaptureNow}
-                  className={`rounded-md border-[1.5px] border-paper bg-paper px-6 py-3 font-mono text-sm font-semibold tracking-[.2em] text-ink uppercase shadow-[3px_4px_0_#32272b] ${tapBtn}`}
-                >
-                  {BOOTH.ui.captureNow}
-                </button>
-                <button type="button" onClick={startAutoShotSequence} className={`font-mono text-[10px] tracking-[.16em] text-paper/80 uppercase underline decoration-paper/40 underline-offset-4 ${tapBtn}`}>
-                  {BOOTH.ui.startSequence(shotCount)}
-                </button>
+              <div className="relative z-30 flex w-full max-w-sm flex-col items-center gap-4 px-4 text-center">
+                <p className="font-mono text-sm tracking-[.22em]">{BOOTH.ui.shotOf(shotIndex + 1, shotCount)}</p>
+                <div className="grid w-full justify-items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={userCaptureNow}
+                    className={`w-full max-w-[16rem] rounded-md border-[1.5px] border-paper bg-paper px-6 py-3 font-mono text-sm font-semibold tracking-[.2em] text-ink uppercase shadow-[3px_4px_0_#32272b] ${tapBtn}`}
+                  >
+                    {BOOTH.ui.captureNow}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={startAutoShotSequence}
+                    className={`max-w-[16rem] font-mono text-[10px] tracking-[.16em] text-paper/80 uppercase underline decoration-paper/40 underline-offset-4 ${tapBtn}`}
+                  >
+                    {BOOTH.ui.startSequence(shotCount)}
+                  </button>
+                </div>
               </div>
             )}
             {cameraReady && (
-              <div className="absolute bottom-3 left-3 right-3 z-40 flex flex-wrap justify-center gap-2">
+              <div className="absolute right-3 bottom-3 left-3 z-40 flex flex-wrap items-center justify-center gap-2 pb-[max(0px,env(safe-area-inset-bottom,0px))]">
                 {count !== null && (
                   <button type="button" onClick={snapNowDuringCountdown} className={`rounded-full border border-paper/50 bg-paper px-3 py-2 font-mono text-[10px] font-semibold tracking-[.12em] text-ink uppercase ${tapBtn}`}>
                     {BOOTH.ui.snapNow}
