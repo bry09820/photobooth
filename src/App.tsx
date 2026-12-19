@@ -34,6 +34,7 @@ import { fetchPhotoboothStripById, saveStripAndGetShareUrl } from '@/lib/saveStr
 import { isSupabaseConfigured, type PhotoboothStripRecord } from '@/lib/supabase'
 import LiveRoomModal from '@/components/LiveRoomModal'
 import LiveRoomCaptureView from '@/components/LiveRoomCaptureView'
+import LiveRoomStageBanner from '@/components/LiveRoomStageBanner'
 import {
   getOrCreateLiveUserId,
   LiveRoomSession,
@@ -1508,9 +1509,17 @@ function App() {
               <div className="md:hidden">
                 <SoundToggle muted={soundMuted} onToggle={toggleSound} />
               </div>
-              <span aria-label={`Step ${states.indexOf(stage) + 1} of 5`} className="font-mono text-xs tabular-nums text-muted sm:text-sm">0{states.indexOf(stage) + 1}<span aria-hidden="true"> / 05</span></span>
+              <span aria-label={`Step ${states.indexOf(stage) + 1} of 5`} className="shrink-0 whitespace-nowrap font-mono text-xs tabular-nums text-muted sm:text-sm">0{states.indexOf(stage) + 1}<span aria-hidden="true"> / 05</span></span>
             </div>
           </div>
+
+          {inLiveRoom && liveRoomState?.roomCode && stage !== 'capture' && (
+            <LiveRoomStageBanner
+              roomCode={liveRoomState.roomCode}
+              participantCount={liveRoomState.participantCount || liveRoomState.participants.length || 1}
+              onCopyInvite={() => { void copyRoomInvite() }}
+            />
+          )}
 
           {stage === 'intro' && (
             <div className="grain relative isolate flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain scroll-touch bg-skybooth">
@@ -1617,6 +1626,7 @@ function App() {
                 shotTotal={shotCount}
                 count={count}
                 shutterWhite={shutterWhite}
+                roomCode={liveRoomState.roomCode}
                 onCopyInvite={() => { void copyRoomInvite() }}
                 onLeave={() => { void leaveLiveRoom() }}
                 onStartSequence={hostStartLiveSequence}
@@ -1889,9 +1899,9 @@ function App() {
                   </div>
                 </div>
               ) : (
-                <div className="flex min-h-0 flex-1 items-center justify-center overflow-visible">
+                <div className="flex min-h-0 flex-1 items-center justify-center overflow-x-hidden max-md:px-0.5">
                   <div
-                    className="relative mx-auto flex w-full max-w-[440px] origin-center scale-100 items-center justify-center overflow-visible rounded-xl border border-ink/10 bg-ink/[0.04] px-6 py-6 max-[430px]:scale-[0.94] max-[390px]:scale-[0.9] sm:px-7 sm:py-7"
+                    className="relative mx-auto flex w-full max-w-[440px] origin-center scale-100 items-center justify-center overflow-x-hidden rounded-xl border border-ink/10 bg-ink/[0.04] px-5 py-6 max-md:max-w-[min(100%,24rem)] max-[430px]:scale-[0.92] max-[390px]:scale-[0.88] sm:px-7 sm:py-7"
                     aria-label="Keepsake cards"
                   >
                     <div
@@ -1928,7 +1938,7 @@ function App() {
                         aria-label="Bring handwritten note forward"
                         aria-pressed={front === 'note'}
                         onClick={() => bringFront('note')}
-                        className={`grain absolute top-1/2 left-1/2 flex w-[6.125rem] origin-center flex-col items-start rounded-[2px] border-[1.5px] border-ink bg-paper px-2 py-2 text-left shadow-[4px_5px_0_#33262b25] transition-transform duration-550 ease-spring sm:w-[6.5rem] sm:px-2.5 sm:py-2.5 ${tapBtn} ${front === 'note' ? 'z-20 -translate-x-[18%] -translate-y-[50%] rotate-[5deg]' : 'z-10 -translate-x-[12%] -translate-y-[46%] rotate-[6deg] scale-[0.96]'}`}
+                        className={`grain absolute top-1/2 left-1/2 flex w-[6.125rem] max-w-[calc(100%-1rem)] origin-center flex-col items-start rounded-[2px] border-[1.5px] border-ink bg-paper px-2 py-2 text-left shadow-[4px_5px_0_#33262b25] transition-transform duration-550 ease-spring sm:w-[6.5rem] sm:max-w-none sm:px-2.5 sm:py-2.5 ${tapBtn} ${front === 'note' ? 'z-20 -translate-x-[26%] -translate-y-[50%] rotate-[5deg] max-md:-translate-x-[30%] sm:-translate-x-[18%]' : 'z-10 -translate-x-[14%] -translate-y-[46%] rotate-[6deg] scale-[0.96] max-md:-translate-x-[18%] sm:-translate-x-[12%]'}`}
                       >
                         <Heart className="mb-0.5 size-3 text-rose" />
                         <span className="font-note text-[15px] leading-none text-rose sm:text-base">{keepsake.noteTo}</span>

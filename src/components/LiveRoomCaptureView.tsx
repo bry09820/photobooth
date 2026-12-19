@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useMemo, useRef } from 'react'
+import LiveRoomCodeChip from '@/components/LiveRoomCodeChip'
 import type { LiveRoomParticipant } from '@/lib/liveRoom'
 import { LIVE_ROOM_MAX_PARTICIPANTS } from '@/lib/liveRoom'
 import { filmFilterCss, type FilmFilterId } from '@/lib/filmFilters'
@@ -39,8 +40,11 @@ function RemoteVideo({
       playsInline
       muted
       disablePictureInPicture
-      style={{ filter: filmFilterCss(filter) }}
-      className={`h-full w-full object-cover ${mirror ? 'scale-x-[-1]' : ''} ${className ?? ''}`}
+      style={{
+        filter: filmFilterCss(filter),
+        transform: mirror ? 'scaleX(-1)' : undefined,
+      }}
+      className={`h-full w-full object-cover ${className ?? ''}`}
     />
   )
 }
@@ -66,6 +70,7 @@ type LiveRoomCaptureViewProps = {
   shotTotal: number
   count: number | null
   shutterWhite: boolean
+  roomCode: string
   onCopyInvite: () => void
   onLeave: () => void
   onStartSequence: () => void
@@ -85,6 +90,7 @@ export default function LiveRoomCaptureView({
   shotTotal,
   count,
   shutterWhite,
+  roomCode,
   onCopyInvite,
   onLeave,
   onStartSequence,
@@ -108,18 +114,19 @@ export default function LiveRoomCaptureView({
 
   return (
     <div className="relative isolate flex min-h-0 flex-1 flex-col overflow-x-hidden bg-[#222025] text-paper">
-      <div className="stage-safe-x flex shrink-0 items-center justify-between gap-2 border-b border-paper/15 py-2">
-        <span className="font-mono text-[10px] tracking-[.14em] text-paper/80 uppercase">
-          Live · {participants.length || 1}/{LIVE_ROOM_MAX_PARTICIPANTS}
-        </span>
+      <div className="stage-safe-x flex shrink-0 flex-col gap-2 border-b border-paper/15 py-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="shrink-0 font-mono text-[10px] tracking-[.14em] text-paper/80 uppercase whitespace-nowrap">
+            Live · {participants.length || 1}/{LIVE_ROOM_MAX_PARTICIPANTS}
+          </span>
+          <LiveRoomCodeChip
+            roomCode={roomCode}
+            variant="dark"
+            showCopyInvite
+            onCopyInvite={onCopyInvite}
+          />
+        </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCopyInvite}
-            className="tap-target font-mono text-[10px] underline decoration-paper/40 underline-offset-2"
-          >
-            Copy Invite
-          </button>
           {isHost && count === null && (
             <button
               type="button"
@@ -142,20 +149,25 @@ export default function LiveRoomCaptureView({
       <div className={`grid min-h-0 flex-1 gap-1 p-1 ${grid}`}>
         {tiles.map(tile => (
           <div key={tile.id} className="relative min-h-0 overflow-hidden rounded-sm bg-black/80">
-            {tile.isLocal ? (
-              <video
-                ref={localVideoRef}
-                autoPlay
-                playsInline
-                muted
-                disablePictureInPicture
-                style={{ filter: filmFilterCss(filter) }}
-                className={`h-full w-full object-cover ${mirrorLocal ? 'scale-x-[-1]' : ''}`}
-              />
-            ) : (
-              <RemoteVideo stream={tile.stream} filter={filter} />
-            )}
-            <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-black/55 px-1.5 py-0.5 font-mono text-[9px] tracking-wide text-paper">
+            <div className="absolute inset-0 overflow-hidden">
+              {tile.isLocal ? (
+                <video
+                  ref={localVideoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  disablePictureInPicture
+                  style={{
+                    filter: filmFilterCss(filter),
+                    transform: mirrorLocal ? 'scaleX(-1)' : undefined,
+                  }}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <RemoteVideo stream={tile.stream} filter={filter} />
+              )}
+            </div>
+            <span className="pointer-events-none absolute bottom-1 left-1 z-10 rounded bg-black/55 px-1.5 py-0.5 font-mono text-[9px] tracking-wide text-paper">
               {tile.label}
             </span>
           </div>
