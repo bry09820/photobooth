@@ -16,12 +16,15 @@ export type LiveRoomParticipant = {
 
 export type LiveRoomShotFrames = Record<number, Record<string, string>>
 
+export type PeerLinkStatus = 'connecting' | 'live' | 'low-bandwidth'
+
 export type LiveRoomBroadcast =
   | { type: 'rtc-offer'; from: string; to: string; sdp: RTCSessionDescriptionInit }
   | { type: 'rtc-answer'; from: string; to: string; sdp: RTCSessionDescriptionInit }
   | { type: 'rtc-ice'; from: string; to: string; candidate: RTCIceCandidateInit }
   | { type: 'start-countdown'; from: string; fireAt: number; shotIndex: number }
   | { type: 'captured-frame'; from: string; shotIndex: number; dataUrl: string }
+  | { type: 'live-frame'; from: string; dataUrl: string; ts: number }
 
 export type LiveRoomState = {
   roomCode: string
@@ -30,12 +33,50 @@ export type LiveRoomState = {
   participants: LiveRoomParticipant[]
   participantCount: number
   remoteStreams: Map<string, MediaStream>
+  remoteLiveFrames: Map<string, string>
+  peerLinkStatus: Map<string, PeerLinkStatus>
   shotFrames: LiveRoomShotFrames
   joined: boolean
   error: string | null
 }
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const LIVE_FRAME_INTERVAL_MS = 400
+const LIVE_FRAME_STALE_MS = 1500
+
+type PresenceMeta = {
+  userId: string
+  isHost: boolean
+}
+
+type Listener = (state: LiveRoomState) => void
+
+type PeerRecord = {
+  pc: RTCPeerConnection
+  iceQueue: RTCIceCandidateInit[]
+  makingOffer: boolean
+  lastOntrackAt: number
+}
+
+function sortParticipants(metas: PresenceMeta[]): LiveRoomParticipant[] {
+  const unique = new Map<string, PresenceMeta>()
+  for (const m of metas) unique.set(m.userId, m)
+  const list = [...unique.values()].sort((a, b) => a.userId.localeCompare(b.userId))
+  return list.map((m, index) => ({
+    userId: m.userId,
+    isHost: m.isHost,
+    slot: index + 1,
+  }))
+}
+
+/** Lower userId is the impolite offerer (initiates negotiation). */
+function isImpolitePeer(selfId: string, peerId: string): boolean {
+  return selfId.localeCompare(peerId) < 0
+}
+
+function isPolitePeer(selfId: string, peerId: string): boolean {
+  return !isImpolitePeer(selfId, peerId)
+}
 
 export function normalizeRoomCode(raw: string): string {
   return raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
@@ -82,35 +123,18 @@ export function setRoomQueryParam(roomCode: string | null) {
   window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
 }
 
-type PresenceMeta = {
-  userId: string
-  isHost: boolean
-}
-
-type Listener = (state: LiveRoomState) => void
-
-function sortParticipants(metas: PresenceMeta[]): LiveRoomParticipant[] {
-  const unique = new Map<string, PresenceMeta>()
-  for (const m of metas) unique.set(m.userId, m)
-  const list = [...unique.values()].sort((a, b) => a.userId.localeCompare(b.userId))
-  return list.map((m, index) => ({
-    userId: m.userId,
-    isHost: m.isHost,
-    slot: index + 1,
-  }))
-}
-
-function shouldInitiateConnection(selfId: string, peerId: string): boolean {
-  return selfId < peerId
-}
-
 export class LiveRoomSession {
   private channel: RealtimeChannel | null = null
   private localStream: MediaStream | null = null
-  private peers = new Map<string, RTCPeerConnection>()
+  private peers = new Map<string, PeerRecord>()
   private listeners = new Set<Listener>()
   private state: LiveRoomState
   private onSyncedCountdown: ((fireAt: number, shotIndex: number) => void) | null = null
+  private captureLiveFrame: (() => string | null) | null = null
+  private liveFrameTimer: number | null = null
+  private remoteVideoPlaying = new Map<string, boolean>()
+  private remoteFrameTs = new Map<string, number>()
+  private peerConnectedSince = new Map<string, number>()
 
   constructor(userId: string) {
     this.state = {
@@ -120,6 +144,8 @@ export class LiveRoomSession {
       participants: [],
       participantCount: 0,
       remoteStreams: new Map(),
+      remoteLiveFrames: new Map(),
+      peerLinkStatus: new Map(),
       shotFrames: {},
       joined: false,
       error: null,
@@ -140,6 +166,8 @@ export class LiveRoomSession {
     const snapshot = {
       ...this.state,
       remoteStreams: new Map(this.state.remoteStreams),
+      remoteLiveFrames: new Map(this.state.remoteLiveFrames),
+      peerLinkStatus: new Map(this.state.peerLinkStatus),
       shotFrames: { ...this.state.shotFrames },
       participants: [...this.state.participants],
     }
@@ -155,18 +183,35 @@ export class LiveRoomSession {
     this.onSyncedCountdown = handler
   }
 
+  setLiveFrameCapture(fn: (() => string | null) | null) {
+    this.captureLiveFrame = fn
+    this.syncLiveFrameLoop()
+  }
+
+  setRemoteVideoPlaying(peerId: string, playing: boolean) {
+    this.remoteVideoPlaying.set(peerId, playing)
+    this.updatePeerLinkStatuses()
+  }
+
+  private addLocalTracksToPeer(record: PeerRecord, stream: MediaStream) {
+    const pc = record.pc
+    for (const track of stream.getTracks()) {
+      const kind = track.kind
+      const sender = pc.getSenders().find(s => s.track?.kind === kind)
+      if (sender) void sender.replaceTrack(track)
+      else pc.addTrack(track, stream)
+    }
+  }
+
   attachLocalStream(stream: MediaStream | null) {
     this.localStream = stream
-    for (const pc of this.peers.values()) {
-      const senders = pc.getSenders()
-      const videoTrack = stream?.getVideoTracks()[0] ?? null
-      const audioTrack = stream?.getAudioTracks()[0] ?? null
-      const videoSender = senders.find(s => s.track?.kind === 'video')
-      const audioSender = senders.find(s => s.track?.kind === 'audio')
-      if (videoSender) void videoSender.replaceTrack(videoTrack)
-      else if (videoTrack) pc.addTrack(videoTrack, stream!)
-      if (audioSender) void audioSender.replaceTrack(audioTrack)
+    for (const [peerId, record] of this.peers) {
+      if (stream) this.addLocalTracksToPeer(record, stream)
+      if (stream && isImpolitePeer(this.state.userId, peerId)) {
+        void this.sendOffer(peerId)
+      }
     }
+    this.syncLiveFrameLoop()
   }
 
   private broadcast(payload: LiveRoomBroadcast) {
@@ -203,6 +248,87 @@ export class LiveRoomSession {
         })
         break
       }
+      case 'live-frame': {
+        if (payload.from === this.state.userId) return
+        this.remoteFrameTs.set(payload.from, payload.ts)
+        const nextFrames = new Map(this.state.remoteLiveFrames)
+        nextFrames.set(payload.from, payload.dataUrl)
+        this.patch({ remoteLiveFrames: nextFrames })
+        this.updatePeerLinkStatuses()
+        break
+      }
+    }
+  }
+
+  private updatePeerLinkStatuses() {
+    const statuses = new Map<string, PeerLinkStatus>()
+    const now = Date.now()
+    for (const [peerId, record] of this.peers) {
+      const pc = record.pc
+      const playing = this.remoteVideoPlaying.get(peerId) === true
+      const frameTs = this.remoteFrameTs.get(peerId) ?? 0
+      const hasRecentFrame = now - frameTs < LIVE_FRAME_STALE_MS
+
+      const iceOk =
+        pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed'
+      const pcOk = pc.connectionState === 'connected'
+
+      if (pcOk && iceOk && playing) {
+        statuses.set(peerId, 'live')
+      } else if (hasRecentFrame || (pcOk && !playing)) {
+        statuses.set(peerId, 'low-bandwidth')
+      } else {
+        statuses.set(peerId, 'connecting')
+      }
+    }
+    this.patch({ peerLinkStatus: statuses })
+  }
+
+  private outboundVideoHealthy(pc: RTCPeerConnection): boolean {
+    if (pc.connectionState !== 'connected') return false
+    if (pc.iceConnectionState !== 'connected' && pc.iceConnectionState !== 'completed') return false
+    const sender = pc.getSenders().find(s => s.track?.kind === 'video')
+    return Boolean(sender?.track && sender.track.readyState === 'live')
+  }
+
+  private shouldBroadcastLiveFrames(): boolean {
+    if (!this.captureLiveFrame || !this.localStream) return false
+    if (this.peers.size === 0) return false
+    for (const [, record] of this.peers) {
+      if (!this.outboundVideoHealthy(record.pc)) return true
+    }
+    return false
+  }
+
+  private syncLiveFrameLoop() {
+    if (this.liveFrameTimer !== null) {
+      window.clearInterval(this.liveFrameTimer)
+      this.liveFrameTimer = null
+    }
+    if (!this.state.joined || !this.captureLiveFrame) return
+    this.liveFrameTimer = window.setInterval(() => {
+      if (!this.shouldBroadcastLiveFrames()) return
+      const dataUrl = this.captureLiveFrame?.()
+      if (!dataUrl) return
+      this.broadcast({
+        type: 'live-frame',
+        from: this.state.userId,
+        dataUrl,
+        ts: Date.now(),
+      })
+    }, LIVE_FRAME_INTERVAL_MS)
+  }
+
+  private async flushIceQueue(peerId: string) {
+    const record = this.peers.get(peerId)
+    if (!record?.pc.remoteDescription) return
+    while (record.iceQueue.length) {
+      const candidate = record.iceQueue.shift()!
+      try {
+        await record.pc.addIceCandidate(new RTCIceCandidate(candidate))
+      } catch {
+        /* stale */
+      }
     }
   }
 
@@ -225,26 +351,20 @@ export class LiveRoomSession {
     for (const existing of [...this.peers.keys()]) {
       if (!peerIds.includes(existing)) this.closePeer(existing)
     }
+    this.syncLiveFrameLoop()
   }
 
-  private async ensurePeer(peerId: string) {
-    if (this.peers.has(peerId) || peerId === this.state.userId) return
-
-    const pc = new RTCPeerConnection({ iceServers: LIVE_ROOM_STUN_SERVERS })
-    this.peers.set(peerId, pc)
-
-    if (this.localStream) {
-      for (const track of this.localStream.getTracks()) {
-        pc.addTrack(track, this.localStream)
-      }
-    }
+  private wirePeerConnection(peerId: string, record: PeerRecord) {
+    const { pc } = record
 
     pc.ontrack = event => {
-      const stream = event.streams[0]
+      const stream = event.streams[0] ?? (event.track ? new MediaStream([event.track]) : null)
       if (!stream) return
+      record.lastOntrackAt = Date.now()
       const next = new Map(this.state.remoteStreams)
       next.set(peerId, stream)
       this.patch({ remoteStreams: next })
+      this.updatePeerLinkStatuses()
     }
 
     pc.onicecandidate = event => {
@@ -258,33 +378,96 @@ export class LiveRoomSession {
     }
 
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
-        this.closePeer(peerId)
+      if (pc.connectionState === 'connected') {
+        this.peerConnectedSince.set(peerId, Date.now())
       }
+      this.updatePeerLinkStatuses()
+      this.syncLiveFrameLoop()
+      if (pc.connectionState === 'failed') {
+        void this.sendOffer(peerId, true)
+      }
+      if (pc.connectionState === 'closed') this.closePeer(peerId)
     }
 
-    if (shouldInitiateConnection(this.state.userId, peerId)) {
-      try {
-        const offer = await pc.createOffer()
-        await pc.setLocalDescription(offer)
-        this.broadcast({
-          type: 'rtc-offer',
-          from: this.state.userId,
-          to: peerId,
-          sdp: offer,
-        })
-      } catch (error) {
-        console.error('[liveRoom] offer failed', error)
+    pc.oniceconnectionstatechange = () => {
+      this.updatePeerLinkStatuses()
+      this.syncLiveFrameLoop()
+    }
+
+    pc.onnegotiationneeded = () => {
+      if (isImpolitePeer(this.state.userId, peerId)) {
+        void this.sendOffer(peerId)
       }
+    }
+  }
+
+  private async ensurePeer(peerId: string) {
+    if (this.peers.has(peerId) || peerId === this.state.userId) return
+
+    const pc = new RTCPeerConnection({ iceServers: LIVE_ROOM_STUN_SERVERS })
+    const record: PeerRecord = {
+      pc,
+      iceQueue: [],
+      makingOffer: false,
+      lastOntrackAt: 0,
+    }
+    this.peers.set(peerId, record)
+    this.wirePeerConnection(peerId, record)
+
+    if (this.localStream) {
+      this.addLocalTracksToPeer(record, this.localStream)
+    }
+
+    if (isImpolitePeer(this.state.userId, peerId)) {
+      await this.sendOffer(peerId)
+    }
+  }
+
+  private async sendOffer(peerId: string, iceRestart = false) {
+    const record = this.peers.get(peerId)
+    if (!record) return
+    const { pc } = record
+    if (record.makingOffer) return
+    try {
+      record.makingOffer = true
+      if (this.localStream) this.addLocalTracksToPeer(record, this.localStream)
+      const offer = await pc.createOffer(iceRestart ? { iceRestart: true } : undefined)
+      await pc.setLocalDescription(offer)
+      this.broadcast({
+        type: 'rtc-offer',
+        from: this.state.userId,
+        to: peerId,
+        sdp: offer,
+      })
+    } catch (error) {
+      console.error('[liveRoom] offer failed', error)
+    } finally {
+      record.makingOffer = false
     }
   }
 
   private async handleOffer(from: string, sdp: RTCSessionDescriptionInit) {
     await this.ensurePeer(from)
-    const pc = this.peers.get(from)
-    if (!pc) return
+    const record = this.peers.get(from)
+    if (!record) return
+    const { pc } = record
+    const polite = isPolitePeer(this.state.userId, from)
+    const offerCollision = pc.signalingState !== 'stable' || record.makingOffer
+
+    if (offerCollision && !polite) return
+
     try {
-      await pc.setRemoteDescription(new RTCSessionDescription(sdp))
+      if (offerCollision && polite) {
+        await Promise.all([
+          pc.setLocalDescription({ type: 'rollback' }),
+          pc.setRemoteDescription(new RTCSessionDescription(sdp)),
+        ])
+      } else {
+        await pc.setRemoteDescription(new RTCSessionDescription(sdp))
+      }
+
+      if (this.localStream) this.addLocalTracksToPeer(record, this.localStream)
+
       const answer = await pc.createAnswer()
       await pc.setLocalDescription(answer)
       this.broadcast({
@@ -293,42 +476,63 @@ export class LiveRoomSession {
         to: from,
         sdp: answer,
       })
+      await this.flushIceQueue(from)
     } catch (error) {
       console.error('[liveRoom] answer failed', error)
     }
   }
 
   private async handleAnswer(from: string, sdp: RTCSessionDescriptionInit) {
-    const pc = this.peers.get(from)
-    if (!pc) return
+    const record = this.peers.get(from)
+    if (!record) return
     try {
-      await pc.setRemoteDescription(new RTCSessionDescription(sdp))
+      await record.pc.setRemoteDescription(new RTCSessionDescription(sdp))
+      await this.flushIceQueue(from)
+      this.updatePeerLinkStatuses()
     } catch (error) {
       console.error('[liveRoom] set remote answer failed', error)
     }
   }
 
   private async handleIce(from: string, candidate: RTCIceCandidateInit) {
-    const pc = this.peers.get(from)
-    if (!pc || !candidate) return
+    const record = this.peers.get(from)
+    if (!record || !candidate) return
+    if (!record.pc.remoteDescription) {
+      record.iceQueue.push(candidate)
+      return
+    }
     try {
-      await pc.addIceCandidate(new RTCIceCandidate(candidate))
+      await record.pc.addIceCandidate(new RTCIceCandidate(candidate))
     } catch {
-      /* ignore stale ice */
+      record.iceQueue.push(candidate)
     }
   }
 
   private closePeer(peerId: string) {
-    const pc = this.peers.get(peerId)
-    if (pc) {
-      pc.ontrack = null
-      pc.onicecandidate = null
-      pc.close()
+    const record = this.peers.get(peerId)
+    if (record) {
+      record.pc.ontrack = null
+      record.pc.onicecandidate = null
+      record.pc.onconnectionstatechange = null
+      record.pc.oniceconnectionstatechange = null
+      record.pc.onnegotiationneeded = null
+      record.pc.close()
       this.peers.delete(peerId)
     }
-    const next = new Map(this.state.remoteStreams)
-    next.delete(peerId)
-    this.patch({ remoteStreams: next })
+    const nextStreams = new Map(this.state.remoteStreams)
+    nextStreams.delete(peerId)
+    const nextFrames = new Map(this.state.remoteLiveFrames)
+    nextFrames.delete(peerId)
+    const nextStatus = new Map(this.state.peerLinkStatus)
+    nextStatus.delete(peerId)
+    this.remoteVideoPlaying.delete(peerId)
+    this.remoteFrameTs.delete(peerId)
+    this.peerConnectedSince.delete(peerId)
+    this.patch({
+      remoteStreams: nextStreams,
+      remoteLiveFrames: nextFrames,
+      peerLinkStatus: nextStatus,
+    })
   }
 
   async createRoom(roomCode: string): Promise<{ ok: true } | { ok: false; reason: string }> {
@@ -385,13 +589,9 @@ export class LiveRoomSession {
             return
           }
           if (!this.state.joined && count > 0) {
-            this.patch({
-              joined: true,
-              roomCode,
-              isHost,
-              error: null,
-            })
+            this.patch({ joined: true, roomCode, isHost, error: null })
             setRoomQueryParam(roomCode)
+            this.syncLiveFrameLoop()
             finish({ ok: true })
           }
         })
@@ -411,10 +611,7 @@ export class LiveRoomSession {
             }
           }
 
-          const presencePayload: PresenceMeta = {
-            userId: this.state.userId,
-            isHost,
-          }
+          const presencePayload: PresenceMeta = { userId: this.state.userId, isHost }
           const trackStatus = await channel.track(presencePayload)
           if (trackStatus !== 'ok') {
             finish({ ok: false, reason: 'Could not join room. Try again.' })
@@ -428,6 +625,7 @@ export class LiveRoomSession {
             if (!settled) {
               this.patch({ joined: true })
               setRoomQueryParam(roomCode)
+              this.syncLiveFrameLoop()
               finish({ ok: true })
             }
           }, 1200)
@@ -438,29 +636,15 @@ export class LiveRoomSession {
   broadcastCountdown(shotIndex: number, leadMs = 3200) {
     if (!this.state.isHost) return
     const fireAt = Date.now() + leadMs
-    this.broadcast({
-      type: 'start-countdown',
-      from: this.state.userId,
-      fireAt,
-      shotIndex,
-    })
+    this.broadcast({ type: 'start-countdown', from: this.state.userId, fireAt, shotIndex })
     this.onSyncedCountdown?.(fireAt, shotIndex)
   }
 
   publishCapturedFrame(shotIndex: number, dataUrl: string) {
-    const compressed = dataUrl
-    this.broadcast({
-      type: 'captured-frame',
-      from: this.state.userId,
-      shotIndex,
-      dataUrl: compressed,
-    })
+    this.broadcast({ type: 'captured-frame', from: this.state.userId, shotIndex, dataUrl })
     const prev = this.state.shotFrames[shotIndex] ?? {}
     this.patch({
-      shotFrames: {
-        ...this.state.shotFrames,
-        [shotIndex]: { ...prev, [this.state.userId]: dataUrl },
-      },
+      shotFrames: { ...this.state.shotFrames, [shotIndex]: { ...prev, [this.state.userId]: dataUrl } },
     })
   }
 
@@ -469,6 +653,11 @@ export class LiveRoomSession {
   }
 
   async leaveRoom() {
+    if (this.liveFrameTimer !== null) {
+      window.clearInterval(this.liveFrameTimer)
+      this.liveFrameTimer = null
+    }
+    this.captureLiveFrame = null
     for (const peerId of [...this.peers.keys()]) this.closePeer(peerId)
     if (this.channel) {
       await this.channel.untrack()
@@ -482,6 +671,8 @@ export class LiveRoomSession {
       participants: [],
       participantCount: 0,
       remoteStreams: new Map(),
+      remoteLiveFrames: new Map(),
+      peerLinkStatus: new Map(),
       shotFrames: {},
       joined: false,
       error: null,

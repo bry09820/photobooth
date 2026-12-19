@@ -42,7 +42,7 @@ import {
   roomInviteUrl,
   type LiveRoomState,
 } from '@/lib/liveRoom'
-import { compressDataUrlJpeg, compositeRoomShotCollage } from '@/lib/roomCollage'
+import { captureVideoThumbnail, compressDataUrlJpeg, compositeRoomShotCollage } from '@/lib/roomCollage'
 
 /** Edit shell branding, UI copy, default keepsake text, and sample photos here. */
 const BOOTH = {
@@ -1085,6 +1085,20 @@ function App() {
   }, [stage, cameraReady, inLiveRoom])
 
   useEffect(() => {
+    const session = liveRoomRef.current
+    if (!session || stage !== 'capture' || !inLiveRoom) {
+      session?.setLiveFrameCapture(null)
+      return
+    }
+    session.setLiveFrameCapture(() => {
+      const video = videoRef.current
+      if (!video?.videoWidth) return null
+      return captureVideoThumbnail(video, 160, 0.45, 1.5)
+    })
+    return () => session.setLiveFrameCapture(null)
+  }, [stage, inLiveRoom, cameraReady])
+
+  useEffect(() => {
     const stripId = new URLSearchParams(window.location.search).get('strip')
     if (!stripId || !isSupabaseConfigured()) return
     void fetchPhotoboothStripById(stripId)
@@ -1620,6 +1634,11 @@ function App() {
                 filter={filmFilter}
                 participants={liveRoomState.participants}
                 remoteStreams={liveRoomState.remoteStreams}
+                remoteLiveFrames={liveRoomState.remoteLiveFrames}
+                peerLinkStatus={liveRoomState.peerLinkStatus}
+                onRemoteVideoPlaying={(peerId, playing) => {
+                  liveRoomRef.current?.setRemoteVideoPlaying(peerId, playing)
+                }}
                 userId={liveRoomState.userId}
                 isHost={liveRoomState.isHost}
                 shotIndex={shotIndex}

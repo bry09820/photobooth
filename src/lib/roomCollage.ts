@@ -68,6 +68,43 @@ export async function compositeRoomShotCollage(
   return canvas.toDataURL('image/jpeg', 0.9)
 }
 
+/** Lightweight thumbnail for live-room broadcast fallback (~160px wide). */
+export function captureVideoThumbnail(
+  video: HTMLVideoElement,
+  maxWidth = 160,
+  quality = 0.45,
+  aspect = 1.5,
+): string {
+  const vw = video.videoWidth
+  const vh = video.videoHeight
+  if (!vw || !vh) return ''
+
+  let sw: number
+  let sh: number
+  if (vw / vh > aspect) {
+    sh = vh
+    sw = vh * aspect
+  } else {
+    sw = vw
+    sh = vw / aspect
+  }
+  const sx = (vw - sw) / 2
+  const sy = (vh - sh) / 2
+  const outW = maxWidth
+  const outH = Math.round(outW / aspect)
+  const canvas = document.createElement('canvas')
+  canvas.width = outW
+  canvas.height = outH
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return ''
+  try {
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, outW, outH)
+  } catch {
+    return ''
+  }
+  return canvas.toDataURL('image/jpeg', quality)
+}
+
 export function compressDataUrlJpeg(dataUrl: string, maxWidth: number, quality: number): Promise<string> {
   return new Promise(resolve => {
     const img = new Image()
