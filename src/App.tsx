@@ -16,6 +16,8 @@ import {
   hasUsableCameraDeviceId,
   logActiveVideoTrack,
   openCameraStream,
+  cameraFacingHint,
+  pickCameraForFacing,
   pickPreferredVideoDeviceId,
   prepareCameraDeviceId,
   videoInputsForCameraSelect,
@@ -95,6 +97,14 @@ const BOOTH = {
     streamErrorTitle: 'Could not switch camera',
     openInBrowserHint: 'Open this link in Safari or Chrome to use your camera.',
     copyPageLink: 'Copy link',
+    shareKeepsake: 'Share',
+    mirrorOn: 'Mirror on',
+    mirrorOff: 'Mirror off',
+    countdownInstant: 'Instant',
+    countdown3s: '3s',
+    countdown5s: '5s',
+    cameraFront: 'Front',
+    cameraBack: 'Back',
   },
   samplePhotos: [
     { url: `${import.meta.env.BASE_URL}photos/flower.webp`, alt: 'Pink ranunculus against a cloudy blue sky' },
@@ -234,6 +244,114 @@ function FilterSelect({
   )
 }
 
+type CountdownMode = 'instant' | '3s' | '5s'
+
+function CountdownModeToggle({
+  value,
+  onChange,
+}: {
+  value: CountdownMode
+  onChange: (mode: CountdownMode) => void
+}) {
+  const options: { id: CountdownMode; label: string }[] = [
+    { id: 'instant', label: BOOTH.ui.countdownInstant },
+    { id: '3s', label: BOOTH.ui.countdown3s },
+    { id: '5s', label: BOOTH.ui.countdown5s },
+  ]
+  return (
+    <div
+      className="flex shrink-0 items-center gap-0.5 rounded-full border border-paper/35 bg-[#1a191c]/75 p-0.5"
+      role="group"
+      aria-label="Countdown delay"
+    >
+      {options.map(option => (
+        <button
+          key={option.id}
+          type="button"
+          aria-pressed={value === option.id}
+          onClick={() => onChange(option.id)}
+          className={`tap-target rounded-full px-2 py-1 font-mono text-[9px] tracking-[.1em] uppercase sm:text-[10px] ${
+            value === option.id ? 'bg-paper text-ink' : 'text-paper/75'
+          }`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function MirrorToggle({ mirror, onToggle }: { mirror: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={mirror}
+      aria-label={mirror ? BOOTH.ui.mirrorOn : BOOTH.ui.mirrorOff}
+      className={`tap-target rounded-full border px-2.5 py-1 font-mono text-[9px] tracking-[.12em] uppercase sm:text-[10px] ${
+        mirror ? 'border-paper/50 bg-paper/15 text-paper' : 'border-paper/25 text-paper/65'
+      }`}
+    >
+      Mirror
+    </button>
+  )
+}
+
+function IntroCameraControls({
+  devices,
+  value,
+  onPickFacing,
+  onSelectDevice,
+}: {
+  devices: MediaDeviceInfo[]
+  value: string
+  onPickFacing: (facing: 'front' | 'back') => void
+  onSelectDevice: (id: string) => void
+}) {
+  if (!devices.length) return null
+  const active = devices.find(device => device.deviceId === value)
+  const facing = active ? cameraFacingHint(active) : 'unknown'
+
+  if (devices.length === 1) {
+    return (
+      <p className="w-full text-center font-mono text-[10px] tracking-wide text-[#4a6575]/90">
+        {videoInputLabel(devices[0]!, 0)}
+      </p>
+    )
+  }
+  return (
+    <div className="flex w-full flex-col items-center gap-2">
+      <div className="flex w-full max-w-[14rem] gap-1.5">
+        <button
+          type="button"
+          onClick={() => onPickFacing('front')}
+          className={`tap-target min-h-9 flex-1 rounded-full border font-mono text-[10px] tracking-[.12em] uppercase ${
+            facing === 'front'
+              ? 'border-ink/30 bg-paper text-ink'
+              : 'border-ink/15 bg-paper/55 text-[#4a6575]'
+          }`}
+        >
+          {BOOTH.ui.cameraFront}
+        </button>
+        <button
+          type="button"
+          onClick={() => onPickFacing('back')}
+          className={`tap-target min-h-9 flex-1 rounded-full border font-mono text-[10px] tracking-[.12em] uppercase ${
+            facing === 'back'
+              ? 'border-ink/30 bg-paper text-ink'
+              : 'border-ink/15 bg-paper/55 text-[#4a6575]'
+          }`}
+        >
+          {BOOTH.ui.cameraBack}
+        </button>
+      </div>
+      <div className="hidden w-full md:block">
+        <CameraSelect devices={devices} value={value} onChange={onSelectDevice} variant="intro" />
+      </div>
+    </div>
+  )
+}
+
 function SoundToggle({ muted, onToggle }: { muted: boolean; onToggle: () => void }) {
   return (
     <button
@@ -305,7 +423,11 @@ function BoothArt({ nameplate, className = 'z-10 block h-full w-full overflow-vi
             <path d="m158 343 17-3 6 26q2 5 11 5 8 0 9 8l-1 4h-36q-3-1-3-5Z" fill="#925461" />
             <path d="M116 379h37m9 0h39m-74-14 9 2m31 0 10-2" stroke="#f7b8c2" strokeWidth="1.15" />
           </g>
-          <path className="origin-[160px_153px] animate-[curtain_5s_ease-in-out_infinite]" d="M87 149h153v193q-8 5-16 0-7 6-15 1-7 5-15 0-8 5-15 0-8 6-16 0-8 5-15 0-8 5-15 0-8 5-15 0-8 5-16 0-8 4-15 0Z" fill="url(#curtain-stripes)" />
+          <path
+            className="booth-curtain-part origin-[160px_153px] animate-[curtain_5s_ease-in-out_infinite] motion-safe:group-hover/booth:animate-[curtain-part-hover_2.2s_ease-in-out_infinite]"
+            d="M87 149h153v193q-8 5-16 0-7 6-15 1-7 5-15 0-8 5-15 0-8 6-16 0-8 5-15 0-8 5-15 0-8 5-15 0-8 5-16 0-8 4-15 0Z"
+            fill="url(#curtain-stripes)"
+          />
           <path d="M87 150h153v9H87z" fill="#aa6376" />
           <path d="M87 151h153" stroke="#fbc5ce" strokeWidth="1" />
         </g>
@@ -602,6 +724,7 @@ function App() {
   const [keepsake, setKeepsake] = useState<KeepsakeCopy>(() => ({ ...BOOTH.keepsake }))
   const [editKeepsake, setEditKeepsake] = useState(false)
   const [soundMuted, setSoundMuted] = useState(true)
+  const [countdownMode, setCountdownMode] = useState<CountdownMode>('3s')
   const [streamError, setStreamError] = useState<CameraErrorInfo | null>(null)
   const [templateId, setTemplateId] = useState(PHOTOBOOTH_TEMPLATES[0].id)
   const [shareSaveStatus, setShareSaveStatus] = useState<'idle' | 'saving'>('idle')
@@ -629,7 +752,9 @@ function App() {
   const captureRunIdRef = useRef(0)
   const userPickedDeviceRef = useRef(false)
   const mirrorPreviewRef = useRef(true)
+  const mirrorUserOverrideRef = useRef(false)
   const filmFilterRef = useRef<FilmFilterId>('clean')
+  const countdownModeRef = useRef<CountdownMode>('3s')
   const boothAudio = useRef(new BoothAudio())
   const autoSequenceRef = useRef(false)
   const countdownCleanupRef = useRef<(() => void) | null>(null)
@@ -640,6 +765,7 @@ function App() {
   shotIndexRef.current = shotIndex
   shotCountRef.current = shotCount
   templateIdRef.current = templateId
+  countdownModeRef.current = countdownMode
 
   function clearCountdownTimers() {
     countdownCleanupRef.current?.()
@@ -710,6 +836,27 @@ function App() {
     setSelectedDeviceId(deviceId)
   }
 
+  function pickIntroCameraFacing(facing: 'front' | 'back') {
+    const devices = videoInputsForCameraSelect(videoDevices, selectedDeviceId)
+    const nextId = pickCameraForFacing(devices, facing, selectedDeviceId)
+    if (nextId) selectCameraDevice(nextId)
+  }
+
+  function toggleMirrorPreview() {
+    mirrorUserOverrideRef.current = true
+    setMirrorPreview(current => {
+      const next = !current
+      mirrorPreviewRef.current = next
+      return next
+    })
+  }
+
+  function triggerShutterFlash() {
+    setShutterWhite(true)
+    boothAudio.current.playShutter()
+    window.setTimeout(() => setShutterWhite(false), 140)
+  }
+
   function selectTemplate(id: string, options?: { resetCaption?: boolean }) {
     const template = getPhotoboothTemplate(id)
     setTemplateId(id)
@@ -726,6 +873,8 @@ function App() {
     const runId = (captureRunIdRef.current += 1)
     let cancelled = false
     const timerIds: number[] = []
+    const mode = countdownModeRef.current
+    const stepMs = 800
 
     const schedule = (fn: () => void, delayMs: number) => {
       const id = window.setTimeout(() => {
@@ -736,17 +885,25 @@ function App() {
     }
 
     const startTimers = () => {
-      setCount(3)
+      if (mode === 'instant') {
+        setCount(null)
+        triggerShutterFlash()
+        schedule(() => commitShot(runId), 160)
+        return
+      }
+
+      const steps = mode === '5s' ? [5, 4, 3, 2, 1] : [3, 2, 1]
+      setCount(steps[0]!)
       setShutterWhite(false)
-      schedule(() => setCount(2), 800)
-      schedule(() => setCount(1), 1600)
-      schedule(() => setShutterWhite(true), 2280)
+      steps.slice(1).forEach((tick, index) => {
+        schedule(() => setCount(tick), stepMs * (index + 1))
+      })
+      const lastTickAt = stepMs * (steps.length - 1)
+      schedule(() => triggerShutterFlash(), lastTickAt + 680)
       schedule(() => {
-        setShutterWhite(false)
         setCount(0)
-        boothAudio.current.playShutter()
-      }, 2400)
-      schedule(() => commitShot(runId), 2800)
+        commitShot(runId)
+      }, lastTickAt + 1080)
     }
 
     void (async () => {
@@ -807,10 +964,9 @@ function App() {
     clearCountdownTimers()
     captureRunIdRef.current += 1
     const runId = captureRunIdRef.current
-    setShutterWhite(false)
     setCount(null)
-    boothAudio.current.playShutter()
-    commitShot(runId)
+    triggerShutterFlash()
+    window.setTimeout(() => commitShot(runId), 120)
   }
 
   function cancelCaptureSession() {
@@ -867,6 +1023,9 @@ function App() {
     releaseCamera()
     captureRunIdRef.current += 1
     userPickedDeviceRef.current = false
+    mirrorUserOverrideRef.current = false
+    setMirrorPreview(true)
+    mirrorPreviewRef.current = true
     setCameraFallback(false)
     setUploadError('')
     setShotIndex(0)
@@ -1029,9 +1188,11 @@ function App() {
         }
 
         streamRef.current = stream
-        const mirror = streamUsesFrontCamera(stream)
-        mirrorPreviewRef.current = mirror
-        setMirrorPreview(mirror)
+        if (!mirrorUserOverrideRef.current) {
+          const mirror = streamUsesFrontCamera(stream)
+          mirrorPreviewRef.current = mirror
+          setMirrorPreview(mirror)
+        }
 
         if (video) {
           video.srcObject = stream
@@ -1113,6 +1274,7 @@ function App() {
     autoSequenceRef.current = false
     clearCountdownTimers()
     userPickedDeviceRef.current = false
+    mirrorUserOverrideRef.current = false
     shotIndexRef.current = 0
     void listVideoInputs().then(inputs => {
       const preferred = pickPreferredVideoDeviceId(inputs)
@@ -1180,6 +1342,17 @@ function App() {
 
   async function downloadStrip() {
     try {
+      const blob = await exportKeepsakeBlob()
+      const filename = `keepsake-${activeTemplate.id}-${date.replace(/\s+/g, '-').toLowerCase()}.png`
+      await shareOrDownloadPng(blob, filename)
+    } catch {
+      showToast(BOOTH.ui.saveShareFailed, 'error')
+    }
+  }
+
+  async function shareKeepsake() {
+    try {
+      boothAudio.current.prime()
       const blob = await exportKeepsakeBlob()
       const filename = `keepsake-${activeTemplate.id}-${date.replace(/\s+/g, '-').toLowerCase()}.png`
       await shareOrDownloadPng(blob, filename)
@@ -1337,16 +1510,18 @@ function App() {
                   {BOOTH.marquee}
                   <span aria-hidden="true">✦</span>
                 </p>
-                <BoothArt
-                  nameplate={keepsake.nameplate}
-                  className="z-10 block h-auto w-full max-w-[min(100%,420px)] max-h-[min(42dvh,310px)] shrink-0 overflow-visible max-md:max-w-[min(100%,400px)] md:max-h-[min(40dvh,320px)]"
-                />
+                <div className="group/booth relative w-full max-w-[min(100%,420px)] shrink-0 max-md:max-w-[min(100%,400px)] motion-safe:animate-[booth-sway_7s_ease-in-out_infinite] motion-safe:group-hover/booth:animate-[booth-sway_4s_ease-in-out_infinite]">
+                  <BoothArt
+                    nameplate={keepsake.nameplate}
+                    className="z-10 block h-auto w-full max-h-[min(42dvh,310px)] overflow-visible transition-transform duration-300 ease-out motion-safe:group-hover/booth:scale-[1.015] md:max-h-[min(40dvh,320px)]"
+                  />
+                </div>
                 <div className="mx-auto flex w-full max-w-[320px] flex-col items-center justify-center gap-3">
                   <button
                     ref={start}
                     type="button"
                     onClick={begin}
-                    className={`group relative flex h-12 w-full shrink-0 items-center justify-center rounded-md border-[1.5px] border-ink bg-paper px-10 text-ink shadow-[3px_4px_0_#32272b] transition-[translate,box-shadow,background-color] hover:-translate-y-0.5 hover:bg-[#fff9ed] active:translate-y-0.5 active:shadow-[1px_1px_0_#32272b] max-md:h-[3.25rem] md:h-13 md:max-w-[14rem] ${tapBtn}`}
+                    className={`group relative flex h-12 w-full shrink-0 items-center justify-center rounded-md border-[1.5px] border-ink bg-paper px-10 text-ink shadow-[3px_4px_0_#32272b] transition-[transform,box-shadow,background-color] duration-150 ease-out hover:-translate-y-0.5 hover:bg-[#fff9ed] hover:shadow-[4px_5px_0_#32272b] active:translate-y-[3px] active:shadow-[1px_1px_0_#32272b] max-md:h-[3.25rem] md:h-13 md:max-w-[14rem] ${tapBtn}`}
                   >
                     <span
                       className="indicator absolute top-1/2 left-4 size-2.5 -translate-y-1/2 rounded-full border border-ink"
@@ -1359,11 +1534,11 @@ function App() {
                 </button>
                 <p className="w-full shrink-0 text-center font-mono text-sm leading-snug text-[#344957] max-md:text-[15px]">{BOOTH.ui.intro}</p>
                   {cameraSelectDevices.length > 0 && (
-                    <CameraSelect
+                    <IntroCameraControls
                       devices={cameraSelectDevices}
                       value={selectedDeviceId}
-                      onChange={selectCameraDevice}
-                      variant="intro"
+                      onPickFacing={pickIntroCameraFacing}
+                      onSelectDevice={selectCameraDevice}
                     />
                   )}
                 </div>
@@ -1410,25 +1585,35 @@ function App() {
 
           {stage === 'capture' && !cameraFallback && <div ref={capture} tabIndex={-1} aria-label={BOOTH.ui.countdown} className={`relative isolate grid min-h-0 flex-1 place-items-center overflow-x-hidden overflow-y-hidden text-paper outline-none ${count === 0 ? 'bg-black' : 'bg-[#222025]'}`}>
             <div className="stage-safe-x absolute top-0 right-0 left-0 z-40 overflow-x-hidden py-2">
-              <div className="flex w-full items-center justify-between gap-2">
-                <div className="w-[150px] min-w-0 shrink-0 sm:w-[175px]">
-                  <FilterSelect value={filmFilter} onChange={setFilmFilter} compact />
-                </div>
-                {cameraSelectDevices.length > 0 && (
-                  <div className="min-w-0 flex-1 max-w-[260px]">
-                    <CameraSelect
-                      devices={cameraSelectDevices}
-                      value={selectedDeviceId}
-                      onChange={selectCameraDevice}
-                      variant="dark"
-                      compact
-                    />
+              <div className="flex w-full flex-col gap-2">
+                <div className="flex w-full items-center justify-between gap-2">
+                  <div className="w-[150px] min-w-0 shrink-0 sm:w-[175px]">
+                    <FilterSelect value={filmFilter} onChange={setFilmFilter} compact />
                   </div>
-                )}
+                  {cameraSelectDevices.length > 0 && (
+                    <div className="min-w-0 flex-1 max-w-[260px]">
+                      <CameraSelect
+                        devices={cameraSelectDevices}
+                        value={selectedDeviceId}
+                        onChange={selectCameraDevice}
+                        variant="dark"
+                        compact
+                      />
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <CountdownModeToggle
+                    value={countdownMode}
+                    onChange={mode => setCountdownMode(mode)}
+                  />
+                  <MirrorToggle mirror={mirrorPreview} onToggle={toggleMirrorPreview} />
+                  <SoundToggle muted={soundMuted} onToggle={toggleSound} />
+                </div>
               </div>
             </div>
             {streamError && (
-              <div className="stage-safe-x pointer-events-none absolute top-11 right-0 left-0 z-40 sm:top-12">
+              <div className="stage-safe-x pointer-events-none absolute top-16 right-0 left-0 z-40 sm:top-[4.25rem]">
                 <div role="alert" className="pointer-events-auto rounded-md border border-petal/50 bg-[#1a191c]/90 px-3 py-2 text-left">
                   <p className="font-mono text-[10px] font-semibold tracking-[.14em] text-petal uppercase">{BOOTH.ui.streamErrorTitle}</p>
                   <p className="mt-1 font-mono text-xs text-paper">{streamError.reason}</p>
@@ -1728,6 +1913,13 @@ function App() {
                   <p className="text-center font-mono text-[11px] leading-snug text-muted sm:text-xs">{BOOTH.ui.revealHint}</p>
                 )}
                 <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+                  <button
+                    type="button"
+                    onClick={() => { void shareKeepsake() }}
+                    className={`inline-flex min-h-9 items-center gap-1 font-mono text-[11px] font-medium text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose sm:min-h-10 sm:text-xs ${tapBtn}`}
+                  >
+                    {BOOTH.ui.shareKeepsake}
+                  </button>
                   <button
                     type="button"
                     onClick={() => { void downloadStrip() }}

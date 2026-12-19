@@ -129,9 +129,40 @@ export function isVirtualCameraDevice(device: MediaDeviceInfo) {
   return isVirtualCameraLabel(device.label)
 }
 
+export function cleanVideoInputLabel(raw: string): string {
+  return raw.replace(/\s*\([^)]*\)\s*$/, '').trim()
+}
+
 export function videoInputLabel(device: MediaDeviceInfo, index: number) {
-  const trimmed = device.label.trim()
+  const trimmed = cleanVideoInputLabel(device.label.trim())
   return trimmed || `Camera ${index + 1}`
+}
+
+export type CameraFacingHint = 'front' | 'back' | 'unknown'
+
+export function cameraFacingHint(device: MediaDeviceInfo): CameraFacingHint {
+  const label = device.label
+  if (REAR_CAMERA_LABEL_RE.test(label)) return 'back'
+  if (/front|user|selfie|facetime/i.test(label)) return 'front'
+  if (BUILT_IN_CAMERA_LABEL_RE.test(label)) return 'front'
+  return 'unknown'
+}
+
+export function pickCameraForFacing(
+  devices: MediaDeviceInfo[],
+  facing: 'front' | 'back',
+  currentDeviceId?: string,
+): string | null {
+  const physical = devices.filter(device => !isVirtualCameraDevice(device))
+  if (!physical.length) return null
+
+  const opposite = facing === 'front' ? 'back' : 'front'
+  const ranked = physical.filter(device => device.deviceId !== currentDeviceId)
+  const matchFacing = ranked.find(device => cameraFacingHint(device) === facing)
+  if (matchFacing) return matchFacing.deviceId
+
+  const fallback = ranked.find(device => cameraFacingHint(device) !== opposite)
+  return fallback?.deviceId ?? ranked[0]?.deviceId ?? null
 }
 
 export async function listVideoInputs(): Promise<MediaDeviceInfo[]> {

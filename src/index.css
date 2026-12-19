@@ -24,6 +24,16 @@
   50% { transform: rotate(4deg); }
 }
 
+@keyframes booth-sway {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  50% { transform: rotate(-0.6deg) translateY(-2px); }
+}
+
+@keyframes curtain-part-hover {
+  0%, 100% { transform: skewX(0deg) scaleX(1); }
+  50% { transform: skewX(2.5deg) scaleX(1.03); }
+}
+
 @keyframes print {
   0% { transform: translateY(-105%); }
   64% { transform: translateY(2px); }
