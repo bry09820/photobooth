@@ -1047,6 +1047,11 @@ function App() {
 
     return () => {
       cancelled = true
+      stopMediaStream(streamRef.current)
+      streamRef.current = null
+      const activeVideo = videoRef.current
+      if (activeVideo) activeVideo.srcObject = null
+      setCameraReady(false)
     }
   }, [stage, cameraFallback, selectedDeviceId])
 
@@ -1158,12 +1163,16 @@ function App() {
       const filename = `keepsake-${activeTemplate.id}-${date.replace(/\s+/g, '-').toLowerCase()}.png`
       await shareOrDownloadPng(blob, filename)
     } catch {
-      // export failed silently — user can retry
+      showToast(BOOTH.ui.saveShareFailed, 'error')
     }
   }
 
   async function saveAndShareLink() {
-    if (shareSaveStatus === 'saving' || !isSupabaseConfigured()) return
+    if (shareSaveStatus === 'saving') return
+    if (!isSupabaseConfigured()) {
+      showToast(BOOTH.ui.saveShareFailed, 'error')
+      return
+    }
     setShareSaveStatus('saving')
     try {
       const blob = await exportKeepsakeBlob()
@@ -1219,7 +1228,7 @@ function App() {
   }
 
   return (
-    <main className="relative isolate mx-auto flex min-h-[100dvh] w-full max-w-[1600px] flex-col px-0 sm:px-8">
+    <main className="relative isolate mx-auto flex min-h-[100dvh] w-full max-w-[1600px] flex-1 flex-col overflow-x-hidden px-0 sm:px-8">
       {toast && <BoothToast message={toast.message} variant={toast.variant} />}
       {sharedStrip && (
         <div className="fixed inset-0 z-[55] grid place-items-center bg-ink/40 px-4 backdrop-blur-[2px]">
@@ -1367,6 +1376,7 @@ function App() {
               playsInline
               muted
               disablePictureInPicture
+              preload="auto"
               style={{ filter: filmFilterCss(filmFilter) }}
               className={`absolute inset-0 h-full w-full object-cover ${mirrorPreview ? 'scale-x-[-1]' : ''} ${cameraReady ? 'opacity-100' : 'opacity-0'}`}
             />
@@ -1438,13 +1448,13 @@ function App() {
               </header>
 
               <div className="min-h-0 flex-1 overflow-hidden">
-                <div className="grid h-full gap-4 md:grid-cols-[minmax(0,240px)_minmax(0,1fr)] md:items-center md:gap-6">
-                  <div className="flex w-full justify-center">
+                <div className="flex h-full min-h-0 flex-col gap-4 md:flex-row md:items-center md:gap-6">
+                  <div className="flex w-full shrink-0 justify-center md:w-[240px] md:shrink-0">
                     <div
                       className="flex w-full max-w-[240px] items-center justify-center rounded-xl border border-ink/10 bg-ink/[0.035] px-3 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] sm:px-4 sm:py-4"
                       aria-label="Photo strip preview"
                     >
-                      <div className="flex max-h-[min(272px,38vh)] w-full items-center justify-center overflow-visible">
+                      <div className="flex max-h-[42dvh] w-full items-center justify-center overflow-visible md:max-h-none">
                         <div
                           className={
                             activeTemplate.layout === 'collage'
@@ -1464,7 +1474,7 @@ function App() {
                     </div>
                   </div>
 
-                  <div className="grid w-full gap-3.5 md:gap-4">
+                  <div className="grid min-h-0 w-full flex-1 gap-3.5 overflow-hidden md:gap-4">
                     <TemplatePicker
                       selectedId={templateId}
                       onSelect={id => selectTemplate(id, { resetCaption: true })}
@@ -1484,7 +1494,7 @@ function App() {
                 </div>
               </div>
 
-              <footer className="mt-3 flex shrink-0 items-center justify-between gap-4 border-t border-ink/15 pt-3">
+              <footer className="mt-3 flex shrink-0 items-center justify-between gap-4 border-t border-ink/15 pt-3 pb-[max(0px,env(safe-area-inset-bottom,0px))]">
                 <button
                   type="button"
                   onClick={retakeFromCustomize}
@@ -1521,7 +1531,7 @@ function App() {
           </div>}
 
           {stage === 'reveal' && (
-            <div className="grain relative isolate flex min-h-0 flex-1 flex-col gap-2 overflow-hidden bg-[#f8dce4] px-5 py-3 sm:gap-3 sm:px-7 sm:py-4">
+            <div className="grain relative isolate flex min-h-0 flex-1 flex-col gap-2 overflow-hidden bg-[#f8dce4] px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:gap-3 sm:px-7 sm:py-4 sm:pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
               <header className="grid shrink-0 justify-items-center gap-1.5 pt-0.5 text-center">
                 <p className="font-mono text-[11px] tracking-[.085em] text-muted sm:text-xs">{BOOTH.ui.reveal}</p>
                 <button
@@ -1594,7 +1604,7 @@ function App() {
               ) : (
                 <div className="flex min-h-0 flex-1 items-center justify-center overflow-visible">
                   <div
-                    className="relative mx-auto flex w-full max-w-[440px] items-center justify-center overflow-visible rounded-xl border border-ink/10 bg-ink/[0.04] px-6 py-6 sm:px-7 sm:py-7"
+                    className="relative mx-auto flex w-full max-w-[440px] origin-center scale-100 items-center justify-center overflow-visible rounded-xl border border-ink/10 bg-ink/[0.04] px-6 py-6 max-[430px]:scale-[0.94] max-[390px]:scale-[0.9] sm:px-7 sm:py-7"
                     aria-label="Keepsake cards"
                   >
                     <div

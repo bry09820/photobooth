@@ -518,8 +518,9 @@ export function captureVideoFrame(
   const sy = (vh - sh) / 2
 
   const canvas = document.createElement('canvas')
-  canvas.width = Math.round(sw)
-  canvas.height = Math.round(sh)
+  canvas.width = Math.max(1, Math.round(sw))
+  canvas.height = Math.max(1, Math.round(sh))
+  if (canvas.width < 2 || canvas.height < 2) return createFallbackFrame(filter)
   const ctx = canvas.getContext('2d')
   if (!ctx) return ''
 
@@ -549,11 +550,41 @@ export function captureVideoFrame(
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image()
-    img.crossOrigin = 'anonymous'
-    img.onload = () => resolve(img)
+    const isDataOrBlob = url.startsWith('data:') || url.startsWith('blob:')
+    if (!isDataOrBlob) img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      if (img.naturalWidth < 1 || img.naturalHeight < 1) {
+        reject(new Error('Image has no dimensions'))
+        return
+      }
+      resolve(img)
+    }
     img.onerror = () => reject(new Error('Failed to load image'))
     img.src = url
   })
+}
+
+async function loadImageForExport(url: string): Promise<HTMLImageElement> {
+  try {
+    return await loadImage(url)
+  } catch {
+    return loadImage(createFallbackFrame('clean'))
+  }
+}
+
+function drawExportPlaceholder(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  filter: FilmFilterId,
+) {
+  const previousFilter = ctx.filter
+  ctx.filter = filmFilterCss(filter)
+  ctx.fillStyle = '#4a413c'
+  ctx.fillRect(x, y, w, h)
+  ctx.filter = previousFilter
 }
 
 export async function renderKeepsakeToPng(
@@ -571,7 +602,9 @@ export async function renderKeepsakeToPng(
   const footerH = 52
   const slice = photos.slice(0, template.shotCount)
 
-  const images = await Promise.all(slice.map(photo => loadImage(photo.url)))
+  if (!slice.length) throw new Error('No photos to export')
+
+  const images = await Promise.all(slice.map(photo => loadImageForExport(photo.url)))
 
   let contentH: number
   const canvas = document.createElement('canvas')
@@ -587,8 +620,11 @@ export async function renderKeepsakeToPng(
     const gridH = photoH * 2 + gap
     contentH = pad * 2 + gridH + footerH
 
-    canvas.width = Math.round(frameW * scale)
-    canvas.height = Math.round(contentH * scale)
+    const exportW = Math.max(1, Math.round(frameW * scale))
+    const exportH = Math.max(1, Math.round(contentH * scale))
+    if (exportW < 2 || exportH < 2) throw new Error('Invalid export dimensions')
+    canvas.width = exportW
+    canvas.height = exportH
     ctx.scale(scale, scale)
 
     ctx.fillStyle = template.stripBg
@@ -603,7 +639,12 @@ export async function renderKeepsakeToPng(
       const row = Math.floor(i / 2)
       const x = pad + col * (photoW + gap)
       const y = gridY + row * (photoH + gap)
-      drawImageWithFilter(ctx, images[i], 0, 0, images[i].naturalWidth, images[i].naturalHeight, x, y, photoW, photoH, filter)
+      const img = images[i]
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        drawImageWithFilter(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, x, y, photoW, photoH, filter)
+      } else {
+        drawExportPlaceholder(ctx, x, y, photoW, photoH, filter)
+      }
     }
 
     if (template.grainOpacity > 0) {
@@ -623,8 +664,11 @@ export async function renderKeepsakeToPng(
     const photoH = photoW / STRIP_PHOTO_ASPECT
     contentH = pad * 2 + images.length * photoH + (images.length - 1) * gap + footerH
 
-    canvas.width = Math.round(frameW * scale)
-    canvas.height = Math.round(contentH * scale)
+    const exportW = Math.max(1, Math.round(frameW * scale))
+    const exportH = Math.max(1, Math.round(contentH * scale))
+    if (exportW < 2 || exportH < 2) throw new Error('Invalid export dimensions')
+    canvas.width = exportW
+    canvas.height = exportH
     ctx.scale(scale, scale)
 
     ctx.fillStyle = template.stripBg
@@ -635,7 +679,11 @@ export async function renderKeepsakeToPng(
 
     let y = pad
     for (const img of images) {
-      drawImageWithFilter(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, pad, y, photoW, photoH, filter)
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        drawImageWithFilter(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, pad, y, photoW, photoH, filter)
+      } else {
+        drawExportPlaceholder(ctx, pad, y, photoW, photoH, filter)
+      }
       y += photoH + gap
     }
 
@@ -653,8 +701,14 @@ export async function renderKeepsakeToPng(
     ctx.fillText(date.toUpperCase(), frameW / 2, y + 38)
   }
 
+  if (canvas.width < 1 || canvas.height < 1) throw new Error('Invalid export dimensions')
+
   return new Promise((resolve, reject) => {
-    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Export failed'))), 'image/png')
+    try {
+      canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Export failed'))), 'image/png')
+    } catch (error) {
+      reject(error instanceof Error ? error : new Error('Export failed'))
+    }
   })
 }
 
@@ -669,18 +723,41 @@ export async function renderStripToPng(
 }
 
 export async function shareOrDownloadPng(blob: Blob, filename: string) {
-  const file = new File([blob], filename, { type: 'image/png' })
+  if (!blob.size) throw new Error('Empty export')
 
-  if (typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] })) {
+  const file = new File([blob], filename, { type: 'image/png' })
+  const url = URL.createObjectURL(blob)
+
+  const tryRevoke = (delayMs = 60_000) => {
+    window.setTimeout(() => URL.revokeObjectURL(url), delayMs)
+  }
+
+  if (typeof navigator.share === 'function') {
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: 'Keepsake photo strip' })
+        tryRevoke()
+        return
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') {
+          tryRevoke()
+          return
+        }
+      }
+    }
+
     try {
-      await navigator.share({ files: [file], title: 'Keepsake photo strip' })
+      await navigator.share({ title: 'Keepsake photo strip', text: 'Your photobooth keepsake', url })
+      tryRevoke()
       return
     } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        tryRevoke()
+        return
+      }
     }
   }
 
-  const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = url
   anchor.download = filename
@@ -695,10 +772,8 @@ export async function shareOrDownloadPng(blob: Blob, filename: string) {
 
   if (isIos) {
     const preview = window.open(url, '_blank')
-    if (!preview) {
-      window.location.assign(url)
-    }
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    if (!preview) window.location.assign(url)
+    tryRevoke()
     return
   }
 
