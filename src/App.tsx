@@ -418,13 +418,13 @@ function BoothArt({ nameplate, className = 'z-10 block h-full w-full overflow-vi
         <path d="M87 146h153v240H87z" fill="#412f37" />
         <path d="M87 361h153v25H87z" fill="#785462" />
         <g clipPath="url(#doorway)">
-          <g className="animate-[boots_4.5s_ease-in-out_infinite] origin-[168px_353px]">
+          <g className="booth-boots-sway origin-[168px_353px]">
             <path d="m125 340 18 4-4 21q1 4 9 7 5 2 5 8l-1 3h-34q-3-2-2-6Z" fill="#74434d" />
             <path d="m158 343 17-3 6 26q2 5 11 5 8 0 9 8l-1 4h-36q-3-1-3-5Z" fill="#925461" />
             <path d="M116 379h37m9 0h39m-74-14 9 2m31 0 10-2" stroke="#f7b8c2" strokeWidth="1.15" />
           </g>
           <path
-            className="booth-curtain-part origin-[160px_153px] animate-[curtain_5s_ease-in-out_infinite] motion-safe:group-hover/booth:animate-[curtain-part-hover_2.2s_ease-in-out_infinite]"
+            className="booth-curtain-part"
             d="M87 149h153v193q-8 5-16 0-7 6-15 1-7 5-15 0-8 5-15 0-8 6-16 0-8 5-15 0-8 5-15 0-8 5-15 0-8 5-16 0-8 4-15 0Z"
             fill="url(#curtain-stripes)"
           />
@@ -1506,14 +1506,19 @@ function App() {
               />
               <div className="stage-safe-x relative z-10 mx-auto flex w-full min-h-0 flex-1 flex-col items-center justify-center gap-3 max-md:gap-3.5 max-md:py-2 max-md:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] md:gap-4 md:px-5 md:py-4 md:pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
                 <p className="flex shrink-0 items-center gap-2.5 text-center font-mono text-[15px] font-medium tracking-[.10em] text-[#364b58] max-md:px-1 md:text-sm">
-                  <span aria-hidden="true">✦</span>
+                  <span aria-hidden="true" className="sparkle-twinkle text-rose">
+                    ✦
+                  </span>
                   {BOOTH.marquee}
-                  <span aria-hidden="true">✦</span>
+                  <span aria-hidden="true" className="sparkle-twinkle sparkle-twinkle-delay text-rose">
+                    ✦
+                  </span>
                 </p>
-                <div className="group/booth relative w-full max-w-[min(100%,420px)] shrink-0 max-md:max-w-[min(100%,400px)] motion-safe:animate-[booth-sway_7s_ease-in-out_infinite] motion-safe:group-hover/booth:animate-[booth-sway_4s_ease-in-out_infinite]">
+                <div className="group/booth booth-sway-wrap relative w-full max-w-[min(100%,420px)] shrink-0 max-md:max-w-[min(100%,400px)]">
+                  <div aria-hidden="true" className="booth-curtain-shimmer" />
                   <BoothArt
                     nameplate={keepsake.nameplate}
-                    className="z-10 block h-auto w-full max-h-[min(42dvh,310px)] overflow-visible transition-transform duration-300 ease-out motion-safe:group-hover/booth:scale-[1.015] md:max-h-[min(40dvh,320px)]"
+                    className="booth-sway-art z-10 block h-auto w-full max-h-[min(42dvh,310px)] overflow-visible md:max-h-[min(40dvh,320px)]"
                   />
                 </div>
                 <div className="mx-auto flex w-full max-w-[320px] flex-col items-center justify-center gap-3">
@@ -1521,7 +1526,7 @@ function App() {
                     ref={start}
                     type="button"
                     onClick={begin}
-                    className={`group relative flex h-12 w-full shrink-0 items-center justify-center rounded-md border-[1.5px] border-ink bg-paper px-10 text-ink shadow-[3px_4px_0_#32272b] transition-[transform,box-shadow,background-color] duration-150 ease-out hover:-translate-y-0.5 hover:bg-[#fff9ed] hover:shadow-[4px_5px_0_#32272b] active:translate-y-[3px] active:shadow-[1px_1px_0_#32272b] max-md:h-[3.25rem] md:h-13 md:max-w-[14rem] ${tapBtn}`}
+                    className={`booth-start-btn group relative flex h-12 w-full shrink-0 items-center justify-center rounded-md border-[1.5px] border-ink bg-paper px-10 text-ink shadow-[3px_4px_0_#32272b] transition-[transform,box-shadow,background-color] duration-150 ease-out hover:translate-y-[-2px] hover:bg-[#fff9ed] hover:shadow-[4px_5px_0_#32272b] active:translate-y-[3px] active:shadow-[1px_1px_0_#32272b] max-md:h-[3.25rem] md:h-13 md:max-w-[14rem] ${tapBtn}`}
                   >
                     <span
                       className="indicator absolute top-1/2 left-4 size-2.5 -translate-y-1/2 rounded-full border border-ink"
@@ -1778,7 +1783,7 @@ function App() {
             <div className="relative isolate flex w-full max-w-72 flex-1 flex-col items-center">
               <div aria-hidden="true" className="relative z-10 h-3.5 w-full shrink-0 rounded-full border-[1.5px] border-ink bg-[#372832] shadow-[0_3px_0_#cd91a5,inset_0_3px_0_#20181e]" />
               <div className="relative -mt-1 flex w-full flex-1 justify-center overflow-hidden px-4 pb-4">
-                {ready ? <button ref={trayStrip} type="button" aria-label={BOOTH.ui.takePrint} onClick={() => setStage('reveal')} className={`my-1 block ${printStripWidth} min-w-0 shrink-0 self-start text-left motion-safe:animate-[print_850ms_both] motion-safe:transition-transform hover:scale-[1.035] ${tapBtn}`}>
+                {ready ? <button ref={trayStrip} type="button" aria-label={BOOTH.ui.takePrint} onClick={() => setStage('reveal')} className={`my-1 block ${printStripWidth} min-w-0 shrink-0 self-start text-left will-change-transform animate-[print_850ms_both] transition-transform hover:scale-[1.035] ${tapBtn}`}>
                   <KeepsakeFrame date={date} photos={keepsakePhotos} caption={keepsake.stripCaption} template={activeTemplate} filmFilter={filmFilter} />
                 </button> : <p className="mt-19 text-center font-note text-2xl text-rose">{BOOTH.ui.printHint}</p>}
               </div>
@@ -1786,7 +1791,7 @@ function App() {
           </div>}
 
           {stage === 'reveal' && (
-            <div className="grain stage-safe-x relative isolate flex min-h-0 flex-1 flex-col gap-2 overflow-hidden bg-[#f8dce4] py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] md:gap-3 md:px-7 md:py-4 md:pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
+            <div className="grain stage-safe-x scroll-touch relative isolate flex min-h-0 flex-1 flex-col gap-2 overflow-x-hidden overflow-y-auto bg-[#f8dce4] py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] md:gap-3 md:px-7 md:py-4 md:pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
               <header className="grid shrink-0 justify-items-center gap-1.5 pt-0.5 text-center">
                 <p className="font-mono text-[11px] tracking-[.085em] text-muted sm:text-xs">{BOOTH.ui.reveal}</p>
                 <button
@@ -1799,7 +1804,7 @@ function App() {
               </header>
 
               {editKeepsake ? (
-                <div className="mx-auto grid min-h-0 w-full max-w-lg flex-1 gap-5 overflow-y-auto pb-2">
+                <div className="mx-auto grid w-full min-w-0 max-w-lg flex-1 gap-5 pb-2">
                   <div className="grid gap-3 rounded-xl border-[1.5px] border-ink/25 bg-paper/95 p-4 sm:gap-4 sm:p-5">
                     <label className="grid gap-1.5 font-mono text-[10px] uppercase tracking-wide text-muted">
                       Nameplate
@@ -1848,7 +1853,7 @@ function App() {
                         />
                       </div>
                     </div>
-                    <div className="grain flex w-full max-w-[10.5rem] rotate-2 flex-col items-start justify-self-center rounded-[2px] border-[1.5px] border-ink bg-paper px-3 py-3 text-left shadow-[4px_5px_0_#33262b25] sm:justify-self-start">
+                    <div className="grain flex w-full min-w-0 max-w-[10.5rem] rotate-2 flex-col items-start justify-self-center rounded-[2px] border-[1.5px] border-ink bg-paper px-3 py-3 text-left shadow-[4px_5px_0_#33262b25] sm:justify-self-start">
                       <Heart className="mb-1.5 size-4 text-rose" />
                       <span className="font-note text-xl leading-none text-rose">{keepsake.noteTo}</span>
                       <span className="my-1.5 block font-note text-base leading-snug text-ink">{keepsake.noteBody}</span>
@@ -1857,31 +1862,31 @@ function App() {
                   </div>
                 </div>
               ) : (
-                <div className="flex min-h-0 flex-1 items-center justify-center overflow-x-hidden max-md:px-0.5">
+                <div className="flex w-full min-w-0 flex-1 items-center justify-center px-0.5 py-1">
                   <div
-                    className="relative mx-auto flex w-full max-w-[440px] origin-center scale-100 items-center justify-center overflow-x-hidden rounded-xl border border-ink/10 bg-ink/[0.04] px-5 py-6 max-md:max-w-[min(100%,24rem)] max-[430px]:scale-[0.92] max-[390px]:scale-[0.88] sm:px-7 sm:py-7"
+                    className="relative mx-auto flex w-full min-w-0 max-w-full origin-center items-center justify-center overflow-visible rounded-xl border border-ink/10 bg-ink/[0.04] px-4 py-5 sm:px-6 sm:py-6 md:max-w-[26rem]"
                     aria-label="Keepsake cards"
                   >
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute top-4 left-4 text-sm text-rose sm:top-5 sm:left-5 sm:text-base"
+                      className="sparkle-twinkle pointer-events-none absolute top-4 left-4 text-sm text-rose sm:top-5 sm:left-5 sm:text-base"
                     >
                       ✧
                     </div>
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute right-4 bottom-4 text-sm text-rose sm:right-5 sm:bottom-5 sm:text-base"
+                      className="sparkle-twinkle sparkle-twinkle-delay pointer-events-none absolute right-4 bottom-4 text-sm text-rose sm:right-5 sm:bottom-5 sm:text-base"
                     >
                       ✦
                     </div>
-                    <div className="relative h-[13.5rem] w-[11.75rem] shrink-0 sm:h-[14.25rem] sm:w-[12.5rem]">
+                    <div className="relative mx-auto h-[13.25rem] w-full min-w-0 max-w-[15.5rem] sm:h-[14rem] sm:max-w-[16.5rem]">
                       <button
                         ref={reveal}
                         type="button"
                         aria-label="Bring photo strip forward"
                         aria-pressed={front === 'strip'}
                         onClick={() => bringFront('strip')}
-                        className={`absolute top-1/2 left-1/2 w-[6.375rem] origin-center text-left transition-transform duration-550 ease-spring sm:w-[6.75rem] ${tapBtn} ${front === 'strip' ? 'z-20 -translate-x-[72%] -translate-y-[50%] -rotate-[5deg]' : 'z-10 -translate-x-[76%] -translate-y-[46%] -rotate-[6deg] scale-[0.96]'}`}
+                        className={`absolute top-1/2 left-1/2 w-[min(42%,6.375rem)] min-w-0 origin-center text-left will-change-transform transition-transform duration-550 ease-spring sm:w-[6.75rem] ${tapBtn} ${front === 'strip' ? 'z-20 -translate-x-[64%] -translate-y-[50%] -rotate-[5deg]' : 'z-10 -translate-x-[68%] -translate-y-[46%] -rotate-[6deg] scale-[0.96]'}`}
                       >
                         <KeepsakeFrame
                           date={date}
@@ -1896,7 +1901,7 @@ function App() {
                         aria-label="Bring handwritten note forward"
                         aria-pressed={front === 'note'}
                         onClick={() => bringFront('note')}
-                        className={`grain absolute top-1/2 left-1/2 flex w-[6.125rem] max-w-[calc(100%-1rem)] origin-center flex-col items-start rounded-[2px] border-[1.5px] border-ink bg-paper px-2 py-2 text-left shadow-[4px_5px_0_#33262b25] transition-transform duration-550 ease-spring sm:w-[6.5rem] sm:max-w-none sm:px-2.5 sm:py-2.5 ${tapBtn} ${front === 'note' ? 'z-20 -translate-x-[26%] -translate-y-[50%] rotate-[5deg] max-md:-translate-x-[30%] sm:-translate-x-[18%]' : 'z-10 -translate-x-[14%] -translate-y-[46%] rotate-[6deg] scale-[0.96] max-md:-translate-x-[18%] sm:-translate-x-[12%]'}`}
+                        className={`grain absolute top-1/2 left-1/2 flex w-[min(40%,6.125rem)] min-w-0 max-w-full origin-center flex-col items-start rounded-[2px] border-[1.5px] border-ink bg-paper px-2 py-2 text-left shadow-[4px_5px_0_#33262b25] will-change-transform transition-transform duration-550 ease-spring sm:w-[6.5rem] sm:px-2.5 sm:py-2.5 ${tapBtn} ${front === 'note' ? 'z-20 -translate-x-[18%] -translate-y-[50%] rotate-[5deg]' : 'z-10 -translate-x-[6%] -translate-y-[46%] rotate-[6deg] scale-[0.96]'}`}
                       >
                         <Heart className="mb-0.5 size-3 text-rose" />
                         <span className="font-note text-[15px] leading-none text-rose sm:text-base">{keepsake.noteTo}</span>
@@ -1908,22 +1913,22 @@ function App() {
                 </div>
               )}
 
-              <footer className="mt-auto grid w-full shrink-0 gap-2 border-t border-ink/10 pt-3">
+              <footer className="mt-auto grid w-full min-w-0 shrink-0 gap-2.5 border-t border-ink/10 pt-3">
                 {!editKeepsake && (
-                  <p className="text-center font-mono text-[11px] leading-snug text-muted sm:text-xs">{BOOTH.ui.revealHint}</p>
+                  <p className="px-1 text-center font-mono text-[11px] leading-snug text-muted sm:text-xs">{BOOTH.ui.revealHint}</p>
                 )}
-                <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+                <div className="flex min-w-0 flex-wrap items-center justify-center gap-x-3 gap-y-2 px-1">
                   <button
                     type="button"
                     onClick={() => { void shareKeepsake() }}
-                    className={`inline-flex min-h-9 items-center gap-1 font-mono text-[11px] font-medium text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose sm:min-h-10 sm:text-xs ${tapBtn}`}
+                    className={`inline-flex min-h-9 shrink-0 items-center gap-1 font-mono text-[11px] font-medium text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose sm:min-h-10 sm:text-xs ${tapBtn}`}
                   >
                     {BOOTH.ui.shareKeepsake}
                   </button>
                   <button
                     type="button"
                     onClick={() => { void downloadStrip() }}
-                    className={`inline-flex min-h-9 items-center gap-1 font-mono text-[11px] font-medium text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose sm:min-h-10 sm:text-xs ${tapBtn}`}
+                    className={`inline-flex min-h-9 shrink-0 items-center gap-1 font-mono text-[11px] font-medium text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose sm:min-h-10 sm:text-xs ${tapBtn}`}
                   >
                     {BOOTH.ui.downloadStrip}
                   </button>
@@ -1932,7 +1937,7 @@ function App() {
                       type="button"
                       disabled={shareSaveStatus === 'saving'}
                       onClick={() => { void saveAndShareLink() }}
-                      className={`inline-flex min-h-9 items-center gap-1 font-mono text-[11px] font-medium text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose disabled:cursor-wait disabled:opacity-55 disabled:no-underline sm:min-h-10 sm:text-xs ${tapBtn}`}
+                      className={`inline-flex min-h-9 shrink-0 items-center gap-1 font-mono text-[11px] font-medium text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose disabled:cursor-wait disabled:opacity-55 disabled:no-underline sm:min-h-10 sm:text-xs ${tapBtn}`}
                     >
                       {shareSaveStatus === 'saving' ? BOOTH.ui.savingShare : BOOTH.ui.saveShareLink}
                     </button>
@@ -1941,7 +1946,7 @@ function App() {
                 <button
                   type="button"
                   onClick={resetToIntro}
-                  className={`inline-flex min-h-9 w-fit items-center gap-1 self-start font-mono text-[11px] text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose sm:min-h-10 sm:text-xs ${tapBtn}`}
+                  className={`inline-flex min-h-9 w-fit shrink-0 items-center gap-1 justify-self-center font-mono text-[11px] text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose sm:min-h-10 sm:text-xs ${tapBtn}`}
                 >
                   <Arrow back />
                   {BOOTH.ui.retake}
