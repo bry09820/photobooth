@@ -20,6 +20,25 @@ export function filmFilterCss(filter: FilmFilterId): string {
   }
 }
 
+export function coverCropRect(
+  srcW: number,
+  srcH: number,
+  destAspect: number,
+): { sx: number; sy: number; sw: number; sh: number } {
+  if (srcW < 1 || srcH < 1) {
+    return { sx: 0, sy: 0, sw: Math.max(1, srcW), sh: Math.max(1, srcH) }
+  }
+  const srcAspect = srcW / srcH
+  if (srcAspect > destAspect) {
+    const sh = srcH
+    const sw = srcH * destAspect
+    return { sx: (srcW - sw) / 2, sy: 0, sw, sh }
+  }
+  const sw = srcW
+  const sh = srcW / destAspect
+  return { sx: 0, sy: (srcH - sh) / 2, sw, sh }
+}
+
 export function drawImageWithFilter(
   ctx: CanvasRenderingContext2D,
   source: CanvasImageSource,
@@ -40,6 +59,22 @@ export function drawImageWithFilter(
   if (filter === 'grain' || filter === 'warm') {
     addCanvasGrain(ctx, dx, dy, dw, dh, filter === 'grain' ? 0.14 : 0.07)
   }
+}
+
+export function drawImageCoverWithFilter(
+  ctx: CanvasRenderingContext2D,
+  source: CanvasImageSource & { width?: number; height?: number },
+  naturalWidth: number,
+  naturalHeight: number,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+  filter: FilmFilterId,
+  destAspect: number,
+) {
+  const { sx, sy, sw, sh } = coverCropRect(naturalWidth, naturalHeight, destAspect)
+  drawImageWithFilter(ctx, source, sx, sy, sw, sh, dx, dy, dw, dh, filter)
 }
 
 export function addCanvasGrain(

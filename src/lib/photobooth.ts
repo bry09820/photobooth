@@ -1,4 +1,9 @@
-import { type FilmFilterId, addCanvasGrain, drawImageWithFilter, filmFilterCss } from '@/lib/filmFilters'
+import {
+  type FilmFilterId,
+  addCanvasGrain,
+  drawImageCoverWithFilter,
+  filmFilterCss,
+} from '@/lib/filmFilters'
 
 export const STRIP_PHOTO_ASPECT = 1.5
 export const STRIP_EXPORT_SCALE = 2
@@ -89,11 +94,69 @@ export function getPhotoboothTemplate(id: string): PhotoboothTemplate {
 
 export type CameraErrorInfo = { reason: string; hint: string }
 
-const IN_APP_BROWSER_RE = /FBAN|FBAV|Messenger|Instagram/i
+const IN_APP_BROWSER_RE =
+  /FBAN|FBAV|FB_IAB|MessengerForiOS|Instagram|Twitter|Snapchat|TikTok|musical_ly|BytedanceWebview|LinkedInApp|Line\/|MicroMessenger|WeChat/i
+
+export type InAppBrowserKind = 'facebook' | 'instagram' | 'messenger' | 'tiktok' | 'other'
 
 export function isInAppSocialBrowser(): boolean {
   if (typeof navigator === 'undefined') return false
-  return IN_APP_BROWSER_RE.test(navigator.userAgent)
+  const ua = navigator.userAgent
+  if (IN_APP_BROWSER_RE.test(ua)) return true
+  if (/iPhone|iPad|iPod|Android/i.test(ua) && /; wv\)|WebView/i.test(ua)) return true
+  return false
+}
+
+export function detectInAppBrowserKind(): InAppBrowserKind | null {
+  if (!isInAppSocialBrowser()) return null
+  const ua = navigator.userAgent
+  if (/Messenger|FB_IAB/i.test(ua)) return 'messenger'
+  if (/Instagram/i.test(ua)) return 'instagram'
+  if (/TikTok|musical_ly|BytedanceWebview/i.test(ua)) return 'tiktok'
+  if (/FBAN|FBAV|Facebook/i.test(ua)) return 'facebook'
+  return 'other'
+}
+
+export function isLikelyIosDevice(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return (
+    /iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  )
+}
+
+export function inAppBrowserOpenHint(): string {
+  return isLikelyIosDevice()
+    ? 'Copy this link, then paste it into Safari to use your camera.'
+    : 'Copy this link, then paste it into Chrome to use your camera.'
+}
+
+export function cameraErrorIsRetryable(error: unknown): boolean {
+  if (error === 'no-device') return true
+  if (error instanceof DOMException) {
+    return (
+      error.name === 'NotAllowedError' ||
+      error.name === 'PermissionDeniedError' ||
+      error.name === 'NotFoundError' ||
+      error.name === 'NotReadableError' ||
+      error.name === 'TrackStartError' ||
+      error.name === 'OverconstrainedError'
+    )
+  }
+  return false
+}
+
+export function cameraRetryLabel(error: unknown): string {
+  if (error instanceof DOMException) {
+    if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
+      return 'Allow camera in settings, then tap Retry Camera.'
+    }
+    if (error.name === 'NotFoundError') return 'Plug in a camera or choose another device, then retry.'
+    if (error.name === 'NotReadableError' || error.name === 'TrackStartError') {
+      return 'Close other apps using the camera, then tap Retry Camera.'
+    }
+  }
+  return 'Retry Camera'
 }
 
 export async function copyTextToClipboard(text: string): Promise<void> {
@@ -282,22 +345,6 @@ export function activeVideoTrackInfo(stream: MediaStream | null | undefined): Ac
     deviceId: settings.deviceId ?? '',
     label: track.label.trim(),
   }
-}
-
-export function logActiveVideoTrack(stream: MediaStream, context?: string): void {
-  const track = stream.getVideoTracks()[0]
-  if (!track) {
-    console.warn('[photobooth] No video track on stream', context ?? '')
-    return
-  }
-  const settings = track.getSettings()
-  console.info('[photobooth] Active video track', {
-    context,
-    label: track.label,
-    deviceId: settings.deviceId,
-    facingMode: settings.facingMode,
-    settings,
-  })
 }
 
 /** Dropdown lists physical cameras, but includes the active device when it is virtual or unexpected. */
@@ -672,7 +719,18 @@ export async function renderKeepsakeToPng(
       const y = gridY + row * (photoH + gap)
       const img = images[i]
       if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-        drawImageWithFilter(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, x, y, photoW, photoH, filter)
+        drawImageCoverWithFilter(
+          ctx,
+          img,
+          img.naturalWidth,
+          img.naturalHeight,
+          x,
+          y,
+          photoW,
+          photoH,
+          filter,
+          STRIP_PHOTO_ASPECT,
+        )
       } else {
         drawExportPlaceholder(ctx, x, y, photoW, photoH, filter)
       }
@@ -711,7 +769,18 @@ export async function renderKeepsakeToPng(
     let y = pad
     for (const img of images) {
       if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-        drawImageWithFilter(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, pad, y, photoW, photoH, filter)
+        drawImageCoverWithFilter(
+          ctx,
+          img,
+          img.naturalWidth,
+          img.naturalHeight,
+          pad,
+          y,
+          photoW,
+          photoH,
+          filter,
+          STRIP_PHOTO_ASPECT,
+        )
       } else {
         drawExportPlaceholder(ctx, pad, y, photoW, photoH, filter)
       }

@@ -18,10 +18,46 @@ export function buildStripViewerUrl(stripId: string): string {
   return base.toString()
 }
 
+const MONTH_INDEX: Record<string, string> = {
+  jan: "01",
+  feb: "02",
+  mar: "03",
+  apr: "04",
+  may: "05",
+  jun: "06",
+  jul: "07",
+  aug: "08",
+  sep: "09",
+  oct: "10",
+  nov: "11",
+  dec: "12",
+}
+
+/** Folder prefix for `photobooth-strips` uploads (YYYY-MM-DD). */
+export function stripUploadDateFolder(dateStamp: string): string {
+  const trimmed = dateStamp.trim()
+  const match = trimmed.match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/)
+  if (match) {
+    const day = match[1]!.padStart(2, "0")
+    const month = MONTH_INDEX[match[2]!.toLowerCase().slice(0, 3)]
+    const year = match[3]!
+    if (month) return `${year}-${month}-${day}`
+  }
+  const parsed = Date.parse(trimmed)
+  if (!Number.isNaN(parsed)) {
+    return new Date(parsed).toISOString().slice(0, 10)
+  }
+  return new Date().toISOString().slice(0, 10)
+}
+
+export function buildStripStoragePath(stripId: string, dateStamp: string): string {
+  return `${stripUploadDateFolder(dateStamp)}/${stripId}.png`
+}
+
 export async function saveStripAndGetShareUrl(blob: Blob, meta: SaveStripMetadata): Promise<string> {
   const supabase = getSupabase()
   const id = crypto.randomUUID()
-  const objectPath = `${id}.png`
+  const objectPath = buildStripStoragePath(id, meta.dateStamp)
 
   const { error: uploadError } = await supabase.storage.from("photobooth-strips").upload(objectPath, blob, {
     cacheControl: "3600",

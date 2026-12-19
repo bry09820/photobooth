@@ -7,14 +7,18 @@ import {
   captureVideoFrameSafe,
   createFallbackFrame,
   copyTextToClipboard,
+  cameraErrorIsRetryable,
+  cameraRetryLabel,
   describeCameraError,
+  detectInAppBrowserKind,
+  inAppBrowserOpenHint,
   isInAppSocialBrowser,
+  isLikelyIosDevice,
   isVirtualCameraDevice,
   listVideoInputs,
   activeVideoTrackInfo,
   describeCameraDeviceMismatch,
   hasUsableCameraDeviceId,
-  logActiveVideoTrack,
   openCameraStream,
   cameraFacingHint,
   pickCameraForFacing,
@@ -64,7 +68,8 @@ const BOOTH = {
     customizeTitle: 'Edit your design',
     customizeHint: 'Tweak the frame before it prints.',
     printStrip: 'PRINT STRIP',
-    retakeCustomize: 'Retake',
+    retakeCustomize: 'Retake all shots',
+    retakeShot: (n: number) => `Retake shot ${n}`,
     reveal: 'A LITTLE SOMETHING FOR YOU',
     revealHint: 'Tap either card to bring it forward.',
     retake: 'Start over',
@@ -75,6 +80,7 @@ const BOOTH = {
     savingShare: 'Saving...',
     linkCopied: 'Link copied!',
     saveShareFailed: "Couldn't save — try again",
+    saveShareSuccess: 'Link saved — copied to clipboard',
     sharedStripTitle: 'A little keepsake',
     sharedStripCta: 'Make your own',
     templateLabel: 'Template',
@@ -96,7 +102,13 @@ const BOOTH = {
     cancelCapture: 'Cancel',
     streamErrorTitle: 'Could not switch camera',
     openInBrowserHint: 'Open this link in Safari or Chrome to use your camera.',
+    inAppBrowserTitle: 'Open in your browser to use the camera',
+    inAppBrowserBody:
+      'Messenger, Instagram, Facebook, TikTok, and other in-app browsers block camera access. Copy the link below and open it in a full browser.',
+    openInSafari: 'Then open in Safari',
+    openInChrome: 'Then open in Chrome',
     copyPageLink: 'Copy link',
+    retryCamera: 'Retry Camera',
     shareKeepsake: 'Share',
     mirrorOn: 'Mirror on',
     mirrorOff: 'Mirror off',
@@ -727,7 +739,8 @@ function App() {
   const [countdownMode, setCountdownMode] = useState<CountdownMode>('3s')
   const [streamError, setStreamError] = useState<CameraErrorInfo | null>(null)
   const [templateId, setTemplateId] = useState(PHOTOBOOTH_TEMPLATES[0].id)
-  const [shareSaveStatus, setShareSaveStatus] = useState<'idle' | 'saving'>('idle')
+  const [shareSaveStatus, setShareSaveStatus] = useState<'idle' | 'saving' | 'success' | 'error'>('idle')
+  const [cameraRetryNonce, setCameraRetryNonce] = useState(0)
   const [toast, setToast] = useState<{ message: string; variant: 'success' | 'error' } | null>(null)
   const [sharedStrip, setSharedStrip] = useState<PhotoboothStripRecord | null>(null)
   const [inAppBrowser] = useState(() => isInAppSocialBrowser())
@@ -749,6 +762,8 @@ function App() {
   const streamRef = useRef<MediaStream | null>(null)
   const played = useRef(false)
   const shotIndexRef = useRef(0)
+  const retakeSlotIndexRef = useRef<number | null>(null)
+  const lastCameraErrorRef = useRef<unknown>(null)
   const captureRunIdRef = useRef(0)
   const userPickedDeviceRef = useRef(false)
   const mirrorPreviewRef = useRef(true)
@@ -805,7 +820,6 @@ function App() {
     requestedDeviceId: string,
     explicitPick: boolean,
   ) {
-    logActiveVideoTrack(stream, explicitPick ? 'explicit device pick' : 'auto camera open')
     const active = activeVideoTrackInfo(stream)
     if (!active) return
 
@@ -821,11 +835,6 @@ function App() {
 
     const requestedLabel = deviceLabel(requestedDeviceId, inputs)
     const mismatch = describeCameraDeviceMismatch(requestedDeviceId, requestedLabel, active, explicitPick)
-    console.warn('[photobooth] Camera device mismatch', {
-      requestedDeviceId,
-      requestedLabel,
-      active,
-    })
     setStreamError(mismatch)
   }
 
@@ -940,8 +949,21 @@ function App() {
 
     const need = shotCountRef.current
     const last = need - 1
+    const retakeSlot = retakeSlotIndexRef.current
     setSessionPhotos(prev => {
-      const next = frame ? [...prev, { url: frame, alt: `Booth photo ${idx + 1}` }] : prev
+      if (!frame) return prev
+      if (retakeSlot !== null) {
+        const next = [...prev]
+        while (next.length < need) {
+          next.push({ url: frame, alt: `Booth photo ${next.length + 1}` })
+        }
+        next[retakeSlot] = { url: frame, alt: `Booth photo ${retakeSlot + 1}` }
+        retakeSlotIndexRef.current = null
+        autoSequenceRef.current = false
+        queueMicrotask(() => goToCustomizeWithPhotos(next.slice(0, need)))
+        return next
+      }
+      const next = [...prev, { url: frame, alt: `Booth photo ${idx + 1}` }]
       if (idx >= last) {
         const template = getPhotoboothTemplate(templateIdRef.current)
         const forPrint = next.length >= need ? next.slice(0, need) : fallbackPhotosForTemplate(template)
@@ -949,6 +971,10 @@ function App() {
       }
       return next
     })
+    if (retakeSlot !== null) {
+      setCount(null)
+      return
+    }
     if (idx < last) {
       const next = idx + 1
       shotIndexRef.current = next
@@ -973,6 +999,7 @@ function App() {
     captureRunIdRef.current += 1
     autoSequenceRef.current = false
     clearCountdownTimers()
+    retakeSlotIndexRef.current = null
     releaseCamera()
     setCount(null)
     setShutterWhite(false)
@@ -1009,6 +1036,7 @@ function App() {
     captureRunIdRef.current += 1
     autoSequenceRef.current = false
     clearCountdownTimers()
+    retakeSlotIndexRef.current = null
     shotIndexRef.current = 0
     setSessionPhotos([])
     setShotIndex(0)
@@ -1016,7 +1044,46 @@ function App() {
     setShutterWhite(false)
     setReady(false)
     setCameraFallback(false)
+    setStreamError(null)
     setStage('capture')
+  }
+
+  function retakeOneShot(slotIndex: number) {
+    if (slotIndex < 0 || slotIndex >= shotCount) return
+    captureRunIdRef.current += 1
+    autoSequenceRef.current = false
+    clearCountdownTimers()
+    retakeSlotIndexRef.current = slotIndex
+    shotIndexRef.current = slotIndex
+    setShotIndex(slotIndex)
+    setCount(null)
+    setShutterWhite(false)
+    setReady(false)
+    setStreamError(null)
+    if (inAppBrowser) {
+      lastCameraErrorRef.current = 'in-app-browser'
+      setCameraErrorInfo({
+        reason: 'Camera is blocked inside this in-app browser.',
+        hint: inAppBrowserOpenHint(),
+      })
+      setCameraFallback(true)
+    } else {
+      lastCameraErrorRef.current = null
+      setCameraErrorInfo(null)
+      setCameraFallback(false)
+    }
+    setStage('capture')
+  }
+
+  function retryCamera() {
+    if (inAppBrowser) return
+    releaseCamera()
+    lastCameraErrorRef.current = null
+    setStreamError(null)
+    setCameraErrorInfo(null)
+    setCameraFallback(false)
+    setCameraReady(false)
+    setCameraRetryNonce(n => n + 1)
   }
 
   function resetToIntro() {
@@ -1169,7 +1236,7 @@ function App() {
         )
       } catch (error) {
         if (!cancelled) {
-          console.error('[photobooth] Camera device selection failed:', error)
+          lastCameraErrorRef.current = error
           setCameraErrorInfo(describeCameraError(error))
           setCameraFallback(true)
         }
@@ -1199,8 +1266,8 @@ function App() {
           video.muted = true
           try {
             await video.play()
-          } catch (playError) {
-            console.warn('[photobooth] video.play() rejected:', playError)
+          } catch {
+            /* autoplay may be blocked until user gesture; preview can stay paused briefly */
           }
           await waitForVideoDimensions(video, 1500)
         }
@@ -1214,7 +1281,7 @@ function App() {
         setCameraReady(true)
       } catch (error) {
         if (cancelled) return
-        console.error('[photobooth] Camera start failed:', error)
+        lastCameraErrorRef.current = error
         const info = describeCameraError(error)
         if (!hadLiveStream) {
           setCameraErrorInfo(info)
@@ -1235,7 +1302,7 @@ function App() {
       if (activeVideo) activeVideo.srcObject = null
       setCameraReady(false)
     }
-  }, [stage, cameraFallback, selectedDeviceId])
+  }, [stage, cameraFallback, selectedDeviceId, cameraRetryNonce])
 
   useEffect(() => {
     if (stage === 'customize' || stage === 'tray' || stage === 'reveal') releaseCamera()
@@ -1275,6 +1342,7 @@ function App() {
     clearCountdownTimers()
     userPickedDeviceRef.current = false
     mirrorUserOverrideRef.current = false
+    retakeSlotIndexRef.current = null
     shotIndexRef.current = 0
     void listVideoInputs().then(inputs => {
       const preferred = pickPreferredVideoDeviceId(inputs)
@@ -1291,12 +1359,25 @@ function App() {
     setShutterWhite(false)
     boothAudio.current.prime()
     if (inAppBrowser) {
+      lastCameraErrorRef.current = 'in-app-browser'
+      const kind = detectInAppBrowserKind()
+      const appLabel =
+        kind === 'instagram'
+          ? 'Instagram'
+          : kind === 'messenger'
+            ? 'Messenger'
+            : kind === 'tiktok'
+              ? 'TikTok'
+              : kind === 'facebook'
+                ? 'Facebook'
+                : 'This in-app browser'
       setCameraErrorInfo({
-        reason: 'Camera is not supported inside this in-app browser.',
-        hint: BOOTH.ui.openInBrowserHint,
+        reason: `${appLabel} blocks camera access (getUserMedia).`,
+        hint: inAppBrowserOpenHint(),
       })
       setCameraFallback(true)
     } else {
+      lastCameraErrorRef.current = null
       setCameraErrorInfo(null)
       setCameraFallback(false)
     }
@@ -1392,11 +1473,13 @@ function App() {
         document.execCommand('copy')
         textarea.remove()
       }
-      showToast(BOOTH.ui.linkCopied)
+      setShareSaveStatus('success')
+      showToast(BOOTH.ui.saveShareSuccess)
+      window.setTimeout(() => setShareSaveStatus('idle'), 2800)
     } catch {
+      setShareSaveStatus('error')
       showToast(BOOTH.ui.saveShareFailed, 'error')
-    } finally {
-      setShareSaveStatus('idle')
+      window.setTimeout(() => setShareSaveStatus('idle'), 3200)
     }
   }
 
@@ -1406,7 +1489,10 @@ function App() {
     activeTemplate.layout === 'collage'
       ? 'w-[clamp(104px,calc((100dvh-290px)*0.38),200px)] sm:w-[clamp(140px,calc((100dvh-355px)*0.48),200px)]'
       : 'w-[clamp(96px,calc((100dvh-290px)*0.34),181px)] sm:w-[clamp(130px,calc((100dvh-355px)*0.43),181px)]'
-  const showOpenInBrowserHint = inAppBrowser || cameraFallback
+  const showInAppBrowserCard = inAppBrowser && cameraFallback
+  const showCameraRetry =
+    !inAppBrowser && cameraFallback && cameraErrorIsRetryable(lastCameraErrorRef.current)
+  const openBrowserTail = isLikelyIosDevice() ? BOOTH.ui.openInSafari : BOOTH.ui.openInChrome
 
   async function copyCurrentPageLink() {
     if (copyLinkBusy) return
@@ -1562,19 +1648,35 @@ function App() {
                 </div>
               )}
               <p className="font-mono text-xs text-paper/70">{BOOTH.ui.cameraErrorBody(shotCount)}</p>
-              {showOpenInBrowserHint && (
-                <div className="grid w-full gap-2 rounded-md border border-petal/35 bg-paper/8 px-3 py-2.5 text-left">
-                  <p className="font-mono text-xs leading-snug text-paper/90">{BOOTH.ui.openInBrowserHint}</p>
+              {showInAppBrowserCard && (
+                <div className="grid w-full gap-2 rounded-md border border-petal/45 bg-paper/12 px-3 py-3 text-left">
+                  <p className="font-display text-lg leading-tight text-paper">{BOOTH.ui.inAppBrowserTitle}</p>
+                  <p className="font-mono text-[11px] leading-snug text-paper/85">{BOOTH.ui.inAppBrowserBody}</p>
                   <button
                     type="button"
                     disabled={copyLinkBusy}
                     onClick={() => { void copyCurrentPageLink() }}
-                    className={`w-fit rounded-full border border-paper/45 bg-paper/12 px-3 py-1.5 font-mono text-[10px] tracking-[.12em] text-paper uppercase disabled:opacity-55 ${tapBtn}`}
+                    className={`w-full rounded-md border-[1.5px] border-paper bg-paper px-3 py-2.5 font-mono text-xs font-semibold tracking-wide text-ink shadow-[2px_3px_0_#32272b55] disabled:opacity-55 ${tapBtn}`}
                   >
                     {copyLinkBusy ? BOOTH.ui.savingShare : BOOTH.ui.copyPageLink}
                   </button>
+                  <p className="font-mono text-[10px] leading-snug text-petal">{openBrowserTail}</p>
                 </div>
               )}
+              {showCameraRetry && (
+                <button
+                  type="button"
+                  onClick={retryCamera}
+                  className={`rounded-md border-[1.5px] border-paper bg-paper/95 px-4 py-2.5 font-mono text-sm font-semibold text-ink shadow-[3px_4px_0_#32272b] ${tapBtn}`}
+                >
+                  {BOOTH.ui.retryCamera}
+                </button>
+              )}
+              {showCameraRetry ? (
+                <p className="max-w-xs font-mono text-[10px] leading-snug text-paper/65">
+                  {cameraRetryLabel(lastCameraErrorRef.current)}
+                </p>
+              ) : null}
               {uploadError && <p role="alert" className="font-mono text-sm text-petal">{uploadError}</p>}
               <div className="flex flex-col gap-2.5 sm:flex-row">
                 <button type="button" onClick={() => uploadInput.current?.click()} className={`rounded-md border-[1.5px] border-paper bg-paper px-4 py-2.5 font-mono text-sm font-semibold tracking-wide text-ink shadow-[3px_4px_0_#32272b] transition-[translate] hover:-translate-y-0.5 ${tapBtn}`}>
@@ -1623,6 +1725,13 @@ function App() {
                   <p className="font-mono text-[10px] font-semibold tracking-[.14em] text-petal uppercase">{BOOTH.ui.streamErrorTitle}</p>
                   <p className="mt-1 font-mono text-xs text-paper">{streamError.reason}</p>
                   <p className="mt-0.5 font-mono text-[10px] text-paper/75">{streamError.hint}</p>
+                  <button
+                    type="button"
+                    onClick={retryCamera}
+                    className={`mt-2 rounded-full border border-paper/40 px-3 py-1 font-mono text-[10px] tracking-[.12em] text-paper uppercase ${tapBtn}`}
+                  >
+                    {BOOTH.ui.retryCamera}
+                  </button>
                 </div>
               </div>
             )}
@@ -1731,6 +1840,22 @@ function App() {
                           />
                         </div>
                       </div>
+                    </div>
+                    <div
+                      className="flex w-full max-w-[240px] flex-wrap justify-center gap-1.5"
+                      role="group"
+                      aria-label="Retake individual shots"
+                    >
+                      {Array.from({ length: shotCount }, (_, index) => (
+                        <button
+                          key={`retake-${index}`}
+                          type="button"
+                          onClick={() => retakeOneShot(index)}
+                          className={`tap-target rounded-full border border-ink/20 bg-paper/90 px-2.5 py-1 font-mono text-[9px] tracking-[.1em] text-ink uppercase hover:border-rose/45 hover:bg-petal/35 sm:text-[10px]`}
+                        >
+                          {BOOTH.ui.retakeShot(index + 1)}
+                        </button>
+                      ))}
                     </div>
                   </div>
 
@@ -1937,9 +2062,16 @@ function App() {
                       type="button"
                       disabled={shareSaveStatus === 'saving'}
                       onClick={() => { void saveAndShareLink() }}
-                      className={`inline-flex min-h-9 shrink-0 items-center gap-1 font-mono text-[11px] font-medium text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose disabled:cursor-wait disabled:opacity-55 disabled:no-underline sm:min-h-10 sm:text-xs ${tapBtn}`}
+                      aria-busy={shareSaveStatus === 'saving'}
+                      className={`inline-flex min-h-9 shrink-0 items-center gap-1 font-mono text-[11px] font-medium text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose disabled:cursor-wait disabled:opacity-55 disabled:no-underline sm:min-h-10 sm:text-xs ${shareSaveStatus === 'success' ? 'decoration-emerald-700/70' : ''} ${shareSaveStatus === 'error' ? 'decoration-petal' : ''} ${tapBtn}`}
                     >
-                      {shareSaveStatus === 'saving' ? BOOTH.ui.savingShare : BOOTH.ui.saveShareLink}
+                      {shareSaveStatus === 'saving'
+                        ? BOOTH.ui.savingShare
+                        : shareSaveStatus === 'success'
+                          ? BOOTH.ui.saveShareSuccess
+                          : shareSaveStatus === 'error'
+                            ? BOOTH.ui.saveShareFailed
+                            : BOOTH.ui.saveShareLink}
                     </button>
                   )}
                 </div>

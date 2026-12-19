@@ -1,0 +1,24 @@
+{
+  "name": "The Little Photobooth",
+  "short_name": "Photobooth",
+  "description": "A vintage photobooth in your browser — capture a keepsake strip, customize the frame, and share the memory.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fbf5ed",
+  "theme_color": "#d2e3ee",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
