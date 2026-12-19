@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BoothAudio } from '@/lib/boothAudio'
 import { FILM_FILTER_OPTIONS, type FilmFilterId, filmFilterCss } from '@/lib/filmFilters'
 import {
@@ -318,16 +318,20 @@ function BoothArt({ nameplate }: { nameplate: string }) {
 function Photo({ url, alt, filter = 'clean' }: BoothPhoto & { filter?: FilmFilterId }) {
   const [failed, setFailed] = useState(false)
   return failed
-    ? <div role="img" aria-label={`${alt} (image unavailable)`} className="grid aspect-[1.5] place-items-center bg-petal"><Heart className="size-6 text-rose" /></div>
+    ? <div role="img" aria-label={`${alt} (image unavailable)`} className="grid h-full w-full place-items-center bg-petal"><Heart className="size-6 text-rose" /></div>
     : (
       <img
         src={url}
         alt={alt}
         onError={() => setFailed(true)}
         style={{ filter: filmFilterCss(filter) }}
-        className="block aspect-[1.5] w-full object-cover"
+        className="block h-full w-full object-cover"
       />
     )
+}
+
+function PhotoSlot({ children }: { children: ReactNode }) {
+  return <div className="aspect-[1.5] w-full min-h-0 shrink-0 overflow-hidden">{children}</div>
 }
 
 function KeepsakeFrame({
@@ -349,7 +353,7 @@ function KeepsakeFrame({
 
   return (
     <div
-      className={`relative grid gap-1.5 border-[1.5px] p-2 shadow-[3px_4px_0_#33262b24] sm:gap-2 sm:p-2.5 ${grainClass}`}
+      className={`relative grid min-h-0 gap-2 overflow-hidden border-[1.5px] p-3 shadow-[3px_4px_0_#33262b24] ${grainClass}`}
       style={{
         backgroundColor: template.stripBg,
         borderColor: template.borderColor,
@@ -357,16 +361,24 @@ function KeepsakeFrame({
       }}
     >
       {template.layout === 'collage' ? (
-        <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
+        <div className="grid min-h-0 grid-cols-2 gap-2">
           {slice.map((photo, index) => (
-            <Photo key={photoKey(photo, index)} {...photo} filter={filmFilter} />
+            <PhotoSlot key={photoKey(photo, index)}>
+              <Photo {...photo} filter={filmFilter} />
+            </PhotoSlot>
           ))}
         </div>
       ) : (
-        slice.map((photo, index) => <Photo key={photoKey(photo, index)} {...photo} filter={filmFilter} />)
+        <div className="grid min-h-0 gap-2">
+          {slice.map((photo, index) => (
+            <PhotoSlot key={photoKey(photo, index)}>
+              <Photo {...photo} filter={filmFilter} />
+            </PhotoSlot>
+          ))}
+        </div>
       )}
-      <div className="relative grid gap-0.5 pt-1 text-center">
-        <p className="font-note text-xl leading-none">{caption}</p>
+      <div className="relative grid shrink-0 gap-0.5 text-center">
+        <p className="line-clamp-2 font-note text-xl leading-tight">{caption}</p>
         <p className="font-mono text-xs uppercase tracking-wide" style={{ color: template.accentColor }}>
           {date}
         </p>
@@ -391,14 +403,18 @@ function FilterPills({
 
   const buttonClass = (active: boolean) =>
     variant === 'grid'
-      ? `grid h-full min-h-11 w-full grid-rows-[1fr_auto] place-items-center gap-1 rounded-md border px-1.5 py-2 text-center font-mono text-[9px] leading-tight tracking-wide transition-colors sm:text-[10px] ${active ? 'border-ink bg-petal text-ink shadow-[2px_2px_0_#32272b33]' : 'border-ink/20 bg-paper/80 text-muted hover:border-ink/35'} ${tapBtn}`
+      ? `grid h-12 min-h-11 w-full place-items-center rounded-md border px-2 py-2 text-center font-mono text-[9px] leading-tight tracking-wide transition-colors sm:text-[10px] ${active ? 'border-ink bg-petal text-ink shadow-[2px_2px_0_#32272b33]' : 'border-ink/20 bg-paper/80 text-muted hover:border-ink/35'} ${tapBtn}`
       : `rounded-full border px-2 py-1 font-mono text-[9px] tracking-wide transition-colors sm:text-[10px] ${active ? 'border-ink bg-petal text-ink shadow-[1px_2px_0_#32272b33]' : 'border-ink/20 bg-paper/80 text-muted hover:border-ink/35'} ${tapBtn}`
 
   return (
     <div className="grid w-full gap-2">
       <span className={labelClass}>{BOOTH.ui.filterSelect}</span>
       <div
-        className={variant === 'grid' ? 'grid grid-cols-2 gap-3 sm:grid-cols-4' : 'flex flex-wrap justify-center gap-1'}
+        className={
+          variant === 'grid'
+            ? 'grid grid-cols-2 gap-3 auto-rows-[3rem] sm:grid-cols-4 sm:auto-rows-[3rem]'
+            : 'flex flex-wrap justify-center gap-1'
+        }
         role="group"
         aria-label={BOOTH.ui.filterSelect}
       >
@@ -433,7 +449,7 @@ function TemplatePicker({
   const labelClass =
     variant === 'intro'
       ? 'font-mono text-[9px] font-semibold tracking-[.16em] text-[#4a5f6d]/85 uppercase'
-      : 'text-center font-mono text-[9px] font-semibold tracking-[.16em] text-muted uppercase'
+      : 'font-mono text-[9px] font-semibold tracking-[.16em] text-muted uppercase'
 
   const thumb = (template: PhotoboothTemplate) => (
     <span
@@ -461,7 +477,11 @@ function TemplatePicker({
     return (
       <div className="grid w-full gap-2">
         <span className={labelClass}>{BOOTH.ui.templateLabel}</span>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" role="listbox" aria-label={BOOTH.ui.templateLabel}>
+        <div
+          className="grid grid-cols-2 gap-3 auto-rows-[4.75rem] sm:grid-cols-4"
+          role="listbox"
+          aria-label={BOOTH.ui.templateLabel}
+        >
           {PHOTOBOOTH_TEMPLATES.map(template => {
             const active = selectedId === template.id
             return (
@@ -472,7 +492,7 @@ function TemplatePicker({
                 aria-selected={active}
                 aria-label={template.name}
                 onClick={() => onSelect(template.id)}
-                className={`grid h-full min-h-11 w-full grid-rows-[auto_1fr] place-items-center gap-1.5 rounded-md border px-2 py-2.5 text-center transition-[box-shadow,background-color] ${active ? 'border-ink bg-paper shadow-[2px_2px_0_#32272b]' : 'border-ink/20 bg-paper/65 hover:bg-paper/90'} ${tapBtn}`}
+                className={`grid h-full min-h-[4.75rem] w-full grid-rows-[auto_1fr] place-items-center gap-1 rounded-md border px-2 py-2 text-center transition-[box-shadow,background-color] ${active ? 'border-ink bg-paper shadow-[2px_2px_0_#32272b]' : 'border-ink/20 bg-paper/65 hover:bg-paper/90'} ${tapBtn}`}
               >
                 {thumb(template)}
                 <span className="line-clamp-2 w-full overflow-hidden font-mono text-[9px] leading-tight tracking-wide sm:text-[10px]">
@@ -1183,11 +1203,6 @@ function App() {
     activeTemplate.layout === 'collage'
       ? 'w-full max-w-[12.75rem] sm:max-w-[14rem]'
       : 'w-full max-w-[11.25rem] sm:max-w-[12.5rem]'
-  const revealStageScale = editKeepsake
-    ? 'scale-[0.72] sm:scale-[0.78]'
-    : activeTemplate.layout === 'collage'
-      ? 'scale-[0.74] sm:scale-[0.82]'
-      : 'scale-[0.82] sm:scale-[0.9]'
   const printStripWidth =
     activeTemplate.layout === 'collage'
       ? 'w-[clamp(104px,calc((100dvh-290px)*0.38),200px)] sm:w-[clamp(140px,calc((100dvh-355px)*0.48),200px)]'
@@ -1267,7 +1282,7 @@ function App() {
 
         <section
           aria-label={BOOTH.brand}
-          className={`flex h-[calc(100dvh-6.25rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] max-h-[746px] w-full min-h-0 flex-col overflow-hidden bg-paper max-sm:max-h-none max-sm:rounded-none max-sm:shadow-none sm:h-[clamp(540px,calc(100dvh-10rem),820px)] sm:rounded-[21px] sm:border-[1.5px] sm:border-ink sm:shadow-[6px_7px_0_#ead1d1] ${stage === 'customize' ? 'max-w-4xl sm:max-h-[min(820px,calc(100dvh-7rem))]' : 'max-w-[520px]'}`}
+          className={`flex h-[calc(100dvh-6.25rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] max-h-[746px] w-full min-h-0 flex-col overflow-hidden bg-paper max-sm:max-h-none max-sm:rounded-none max-sm:shadow-none sm:h-[clamp(540px,calc(100dvh-10rem),820px)] sm:rounded-[21px] sm:border-[1.5px] sm:border-ink sm:shadow-[6px_7px_0_#ead1d1] ${stage === 'customize' || stage === 'reveal' ? 'max-w-4xl sm:max-h-[min(820px,calc(100dvh-7rem))]' : 'max-w-[520px]'}`}
         >
           <div className="grid h-10 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b-[1.5px] border-ink bg-petal px-3 sm:h-12 sm:px-4">
             <div className="flex gap-1.5" aria-hidden="true">
@@ -1419,7 +1434,7 @@ function App() {
             <div
               ref={customizePanel}
               tabIndex={-1}
-              className="grain relative isolate flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto bg-[#efe6dc] p-6 outline-none sm:gap-6 sm:overflow-hidden sm:p-8"
+              className="grain relative isolate flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto bg-[#efe6dc] px-5 py-6 outline-none sm:gap-6 sm:overflow-hidden sm:px-8 sm:py-8"
             >
               <header className="shrink-0 text-center md:text-left">
                 <h2 className="font-display text-xl leading-tight sm:text-2xl">{BOOTH.ui.customizeTitle}</h2>
@@ -1429,10 +1444,10 @@ function App() {
               <div className="grid min-h-0 flex-1 gap-6 md:grid-cols-[260px_minmax(0,1fr)] md:items-start md:gap-8">
                 <div className="flex min-h-0 items-center justify-center md:sticky md:top-0 md:self-start">
                   <div
-                    className="flex w-full max-w-md items-center justify-center rounded-xl border border-ink/10 bg-ink/[0.035] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] sm:p-6 md:aspect-[3/4] md:max-w-none md:min-h-[min(68dvh,520px)] md:p-6"
+                    className="flex w-full max-w-md items-center justify-center overflow-hidden rounded-xl border border-ink/10 bg-ink/[0.035] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] sm:p-5 md:max-w-none md:min-h-[min(62dvh,480px)] md:p-5"
                     aria-label="Photo strip preview"
                   >
-                    <div className={`mx-auto shrink-0 ${customizePreviewMaxWidth}`}>
+                    <div className={`mx-auto max-h-full min-h-0 shrink-0 overflow-hidden ${customizePreviewMaxWidth}`}>
                       <KeepsakeFrame
                         date={date}
                         photos={keepsakePhotos}
@@ -1463,11 +1478,11 @@ function App() {
                 </div>
               </div>
 
-              <footer className="flex shrink-0 flex-col-reverse gap-3 border-t border-ink/15 pt-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+              <footer className="flex w-full shrink-0 flex-col-reverse gap-3 border-t border-ink/15 px-0.5 pt-5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <button
                   type="button"
                   onClick={retakeFromCustomize}
-                  className={`inline-flex min-h-11 items-center justify-center gap-1.5 self-start font-mono text-xs text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose sm:text-sm ${tapBtn}`}
+                  className={`inline-flex min-h-11 items-center justify-center gap-1.5 self-start sm:mr-auto font-mono text-xs text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose sm:text-sm ${tapBtn}`}
                 >
                   <Arrow back />
                   {BOOTH.ui.retakeCustomize}
@@ -1499,91 +1514,163 @@ function App() {
             </div>
           </div>}
 
-          {stage === 'reveal' && <div className="grain relative isolate flex min-h-0 flex-1 flex-col justify-between overflow-hidden bg-[#f8dce4] px-3 pt-4 pb-3 sm:px-5 sm:pt-6 sm:pb-4">
-            <header className="relative z-30 mb-2 flex w-full shrink-0 flex-col items-center gap-1">
-              <p className="text-center font-mono text-xs tracking-[.085em] text-muted sm:text-sm">{BOOTH.ui.reveal}</p>
-              <button
-                type="button"
-                onClick={() => setEditKeepsake(open => !open)}
-                className={`shrink-0 font-mono text-[10px] tracking-[.14em] text-rose uppercase underline decoration-rose/45 underline-offset-4 sm:text-xs ${tapBtn}`}
-              >
-                {editKeepsake ? BOOTH.ui.doneEditing : BOOTH.ui.editKeepsake}
-              </button>
-              {editKeepsake && (
-                <div className="mt-1 grid w-full max-w-sm gap-1.5 rounded-md border-[1.5px] border-ink/25 bg-paper/90 px-2.5 py-2">
-                  <label className="grid gap-0.5 font-mono text-[10px] uppercase tracking-wide text-muted">
-                    Nameplate
-                    <input value={keepsake.nameplate} onChange={e => setKeepsake(k => ({ ...k, nameplate: e.target.value }))} className="rounded border border-ink/20 bg-paper px-2 py-1 font-note text-base text-ink outline-none" />
-                  </label>
-                  <label className="grid gap-0.5 font-mono text-[10px] uppercase tracking-wide text-muted">
-                    Strip caption
-                    <input value={keepsake.stripCaption} onChange={e => setKeepsake(k => ({ ...k, stripCaption: e.target.value }))} className="rounded border border-ink/20 bg-paper px-2 py-1 font-note text-base text-ink outline-none" />
-                  </label>
-                  <label className="grid gap-0.5 font-mono text-[10px] uppercase tracking-wide text-muted">
-                    Date stamp
-                    <input value={date} onChange={e => setDate(e.target.value)} className="rounded border border-ink/20 bg-paper px-2 py-1 font-mono text-base text-ink outline-none sm:text-xs" />
-                  </label>
-                  <label className="grid gap-0.5 font-mono text-[10px] uppercase tracking-wide text-muted">
-                    Note
-                    <textarea value={keepsake.noteBody} onChange={e => setKeepsake(k => ({ ...k, noteBody: e.target.value }))} rows={2} className="resize-none rounded border border-ink/20 bg-paper px-2 py-1 font-note text-base leading-tight text-ink outline-none" />
-                  </label>
+          {stage === 'reveal' && (
+            <div className="grain relative isolate flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto bg-[#f8dce4] px-5 py-6 sm:gap-6 sm:px-8 sm:py-8">
+              <header className="grid shrink-0 justify-items-center gap-3 text-center">
+                <p className="font-mono text-xs tracking-[.085em] text-muted sm:text-sm">{BOOTH.ui.reveal}</p>
+                <button
+                  type="button"
+                  onClick={() => setEditKeepsake(open => !open)}
+                  className={`min-h-11 font-mono text-[10px] tracking-[.14em] text-rose uppercase underline decoration-rose/45 underline-offset-4 sm:text-xs ${tapBtn}`}
+                >
+                  {editKeepsake ? BOOTH.ui.doneEditing : BOOTH.ui.editKeepsake}
+                </button>
+              </header>
+
+              {editKeepsake ? (
+                <div className="mx-auto grid w-full max-w-lg gap-5">
+                  <div className="grid gap-3 rounded-xl border-[1.5px] border-ink/25 bg-paper/95 p-4 sm:gap-4 sm:p-5">
+                    <label className="grid gap-1.5 font-mono text-[10px] uppercase tracking-wide text-muted">
+                      Nameplate
+                      <input
+                        value={keepsake.nameplate}
+                        onChange={e => setKeepsake(k => ({ ...k, nameplate: e.target.value }))}
+                        className="tap-target h-11 w-full rounded-md border border-ink/20 bg-paper px-3 font-note text-base text-ink outline-none focus:border-ink/45"
+                      />
+                    </label>
+                    <label className="grid gap-1.5 font-mono text-[10px] uppercase tracking-wide text-muted">
+                      Strip caption
+                      <input
+                        value={keepsake.stripCaption}
+                        onChange={e => setKeepsake(k => ({ ...k, stripCaption: e.target.value }))}
+                        className="tap-target h-11 w-full rounded-md border border-ink/20 bg-paper px-3 font-note text-base text-ink outline-none focus:border-ink/45"
+                      />
+                    </label>
+                    <label className="grid gap-1.5 font-mono text-[10px] uppercase tracking-wide text-muted">
+                      Date stamp
+                      <input
+                        value={date}
+                        onChange={e => setDate(e.target.value)}
+                        className="tap-target h-11 w-full rounded-md border border-ink/20 bg-paper px-3 font-mono text-sm text-ink outline-none focus:border-ink/45"
+                      />
+                    </label>
+                    <label className="grid gap-1.5 font-mono text-[10px] uppercase tracking-wide text-muted">
+                      Note
+                      <textarea
+                        value={keepsake.noteBody}
+                        onChange={e => setKeepsake(k => ({ ...k, noteBody: e.target.value }))}
+                        rows={3}
+                        className="tap-target w-full resize-none rounded-md border border-ink/20 bg-paper px-3 py-2.5 font-note text-base leading-snug text-ink outline-none focus:border-ink/45"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5">
+                    <div className="flex justify-center sm:justify-end">
+                      <div className="w-full max-w-[11.25rem] -rotate-2">
+                        <KeepsakeFrame
+                          date={date}
+                          photos={keepsakePhotos}
+                          caption={keepsake.stripCaption}
+                          template={activeTemplate}
+                          filmFilter={filmFilter}
+                        />
+                      </div>
+                    </div>
+                    <div className="grain flex w-full max-w-[10.5rem] rotate-2 flex-col items-start justify-self-center rounded-[2px] border-[1.5px] border-ink bg-paper px-3 py-3 text-left shadow-[4px_5px_0_#33262b25] sm:justify-self-start">
+                      <Heart className="mb-1.5 size-4 text-rose" />
+                      <span className="font-note text-xl leading-none text-rose">{keepsake.noteTo}</span>
+                      <span className="my-1.5 block font-note text-base leading-snug text-ink">{keepsake.noteBody}</span>
+                      <span className="font-note text-base text-rose">{keepsake.noteFrom}</span>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="mx-auto flex w-full max-w-lg min-h-0 flex-1 flex-col">
+                  <div
+                    className="relative mt-2 w-full overflow-hidden rounded-xl border border-ink/10 bg-ink/[0.04] px-5 py-8 sm:mt-4 sm:px-7 sm:py-10"
+                    aria-label="Keepsake cards"
+                  >
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-4 left-4 text-base text-rose sm:top-5 sm:left-5 sm:text-lg"
+                    >
+                      ✧
+                    </div>
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute right-4 bottom-4 text-base text-rose sm:right-5 sm:bottom-5 sm:text-lg"
+                    >
+                      ✦
+                    </div>
+                    <div className="relative mx-auto h-[15.5rem] w-full max-w-[16rem] sm:h-[17.5rem] sm:max-w-[18rem]">
+                      <button
+                        ref={reveal}
+                        type="button"
+                        aria-label="Bring photo strip forward"
+                        aria-pressed={front === 'strip'}
+                        onClick={() => bringFront('strip')}
+                        className={`absolute top-1/2 left-1/2 w-[min(46%,9.75rem)] max-w-[9.75rem] text-left transition-transform duration-550 ease-spring ${tapBtn} ${front === 'strip' ? 'z-20 -translate-x-[58%] -translate-y-[56%] -rotate-6' : 'z-10 -translate-x-[62%] -translate-y-[48%] -rotate-10 scale-[0.95]'}`}
+                      >
+                        <KeepsakeFrame
+                          date={date}
+                          photos={keepsakePhotos}
+                          caption={keepsake.stripCaption}
+                          template={activeTemplate}
+                          filmFilter={filmFilter}
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Bring handwritten note forward"
+                        aria-pressed={front === 'note'}
+                        onClick={() => bringFront('note')}
+                        className={`grain absolute top-1/2 left-1/2 flex w-[min(44%,9.25rem)] max-w-[9.25rem] flex-col items-start rounded-[2px] border-[1.5px] border-ink bg-paper px-2.5 py-3 text-left shadow-[4px_5px_0_#33262b25] transition-transform duration-550 ease-spring sm:px-3 ${tapBtn} ${front === 'note' ? 'z-20 -translate-x-[8%] -translate-y-[48%] rotate-5' : 'z-10 translate-x-[6%] -translate-y-[54%] rotate-9 scale-[0.96]'}`}
+                      >
+                        <Heart className="mb-1 size-3.5 text-rose sm:size-4" />
+                        <span className="font-note text-lg leading-none text-rose sm:text-xl">{keepsake.noteTo}</span>
+                        <span className="my-1 line-clamp-4 block font-note text-sm leading-snug text-ink sm:text-base">{keepsake.noteBody}</span>
+                        <span className="font-note text-sm text-rose sm:text-base">{keepsake.noteFrom}</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
-            </header>
 
-            <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-visible px-1">
-              <div aria-hidden="true" className="pointer-events-none absolute top-[10%] left-[8%] text-base text-rose sm:text-xl">✧</div>
-              <div aria-hidden="true" className="pointer-events-none absolute right-[8%] bottom-[10%] text-base text-rose sm:text-xl">✦</div>
-              <div
-                className={`relative mx-auto w-full max-w-[15rem] origin-center transition-transform sm:max-w-[16.5rem] ${revealStageScale}`}
-              >
-                <div className="relative mx-auto aspect-[5/6] w-[min(72vw,9.75rem)] max-w-full sm:w-[10.25rem]">
-                  <button
-                    ref={reveal}
-                    type="button"
-                    aria-label="Bring photo strip forward"
-                    aria-pressed={front === 'strip'}
-                    onClick={() => bringFront('strip')}
-                    className={`absolute top-1/2 left-1/2 w-[clamp(64px,26vw,132px)] text-left transition-transform duration-550 ease-spring sm:w-[clamp(92px,30vw,140px)] ${tapBtn} ${front === 'strip' ? 'z-20 -translate-x-[86%] -translate-y-[54%] -rotate-7' : 'z-10 -translate-x-[94%] -translate-y-[46%] -rotate-11 scale-[0.96]'}`}
-                  >
-                    <KeepsakeFrame date={date} photos={keepsakePhotos} caption={keepsake.stripCaption} template={activeTemplate} filmFilter={filmFilter} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Bring handwritten note forward"
-                    aria-pressed={front === 'note'}
-                    onClick={() => bringFront('note')}
-                    className={`grain absolute top-1/2 left-1/2 flex w-[min(42vw,8.75rem)] max-w-40 flex-col items-start rounded-[2px] border-[1.5px] border-ink bg-paper px-2 py-2.5 text-left shadow-[4px_5px_0_#33262b25] transition-transform duration-550 ease-spring sm:w-[10rem] sm:px-3 sm:py-3 ${tapBtn} ${front === 'note' ? 'z-20 -translate-x-[10%] -translate-y-[46%] rotate-6' : 'z-10 translate-x-[2%] -translate-y-[54%] rotate-10 scale-[0.96]'}`}
-                  >
-                    <Heart className="relative mb-1 size-3.5 text-rose sm:mb-1.5 sm:size-4" />
-                    <span className="relative font-note text-[18px] leading-none text-rose sm:text-[24px]">{keepsake.noteTo}</span>
-                    <span className="relative my-1 block font-note text-[15px] leading-[1.06] text-ink sm:my-1.5 sm:text-[19px]">{keepsake.noteBody}</span>
-                    <span className="relative font-note text-sm text-rose sm:text-lg">{keepsake.noteFrom}</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <footer className="relative z-30 flex shrink-0 flex-col items-center gap-1.5 pb-0.5">
-              <p className="max-w-xs text-center font-mono text-[11px] leading-snug text-muted sm:max-w-sm sm:text-xs">{BOOTH.ui.revealHint}</p>
-              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-                <button type="button" onClick={() => { void downloadStrip() }} className={`inline-flex min-h-10 items-center gap-1.5 px-2.5 py-1.5 font-mono text-xs font-medium text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose sm:min-h-11 sm:px-3 sm:py-2 sm:text-sm ${tapBtn}`}>
-                  {BOOTH.ui.downloadStrip}
-                </button>
-                {isSupabaseConfigured() && (
-                  <button
-                    type="button"
-                    disabled={shareSaveStatus === 'saving'}
-                    onClick={() => { void saveAndShareLink() }}
-                    className={`inline-flex min-h-10 items-center gap-1.5 px-2.5 py-1.5 font-mono text-xs font-medium text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose disabled:cursor-wait disabled:opacity-55 disabled:no-underline sm:min-h-11 sm:px-3 sm:py-2 sm:text-sm ${tapBtn}`}
-                  >
-                    {shareSaveStatus === 'saving' ? BOOTH.ui.savingShare : BOOTH.ui.saveShareLink}
-                  </button>
+              <footer className="mt-auto grid w-full shrink-0 gap-4 border-t border-ink/10 px-0.5 pt-5">
+                {!editKeepsake && (
+                  <p className="text-center font-mono text-[11px] leading-snug text-muted sm:text-xs">{BOOTH.ui.revealHint}</p>
                 )}
-                <button type="button" onClick={resetToIntro} className={`inline-flex min-h-10 items-center gap-1.5 px-2.5 py-1.5 font-mono text-xs text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose sm:min-h-11 sm:px-3 sm:py-2 sm:text-sm ${tapBtn}`}><Arrow back />{BOOTH.ui.retake}</button>
-              </div>
-            </footer>
-          </div>}
+                <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 sm:gap-x-6">
+                  <button
+                    type="button"
+                    onClick={() => { void downloadStrip() }}
+                    className={`inline-flex min-h-11 items-center gap-1.5 px-2 font-mono text-xs font-medium text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose sm:text-sm ${tapBtn}`}
+                  >
+                    {BOOTH.ui.downloadStrip}
+                  </button>
+                  {isSupabaseConfigured() && (
+                    <button
+                      type="button"
+                      disabled={shareSaveStatus === 'saving'}
+                      onClick={() => { void saveAndShareLink() }}
+                      className={`inline-flex min-h-11 items-center gap-1.5 px-2 font-mono text-xs font-medium text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose disabled:cursor-wait disabled:opacity-55 disabled:no-underline sm:text-sm ${tapBtn}`}
+                    >
+                      {shareSaveStatus === 'saving' ? BOOTH.ui.savingShare : BOOTH.ui.saveShareLink}
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={resetToIntro}
+                  className={`inline-flex min-h-11 w-fit items-center gap-1.5 self-start font-mono text-xs text-ink underline decoration-rose/55 underline-offset-4 hover:decoration-rose sm:text-sm ${tapBtn}`}
+                >
+                  <Arrow back />
+                  {BOOTH.ui.retake}
+                </button>
+              </footer>
+            </div>
+          )}
         </section>
       </div>
 
