@@ -163,7 +163,7 @@ function CameraSelect({
     variant === 'dark'
       ? 'border-paper/35 bg-[#1a191c]/85 text-paper backdrop-blur-sm'
       : variant === 'intro'
-        ? 'w-full max-w-[15.5rem] border-ink/15 bg-paper/65 text-[#4a5f6d]'
+        ? 'w-full max-w-full border-ink/15 bg-paper/65 text-[#4a5f6d]'
         : 'border-ink/25 bg-paper/90 text-ink backdrop-blur-sm'
 
   const pad = compact
@@ -1299,7 +1299,7 @@ function App() {
         </div>
       </header>
 
-      <div className="relative mx-auto flex w-full min-h-0 flex-1 items-stretch justify-center max-md:min-h-[100dvh] md:items-center md:py-4 xl:py-5">
+      <div className="relative mx-auto flex w-full min-h-0 flex-1 items-stretch justify-center max-md:min-h-[100dvh] max-md:py-0 md:items-center md:py-3 xl:py-5">
         <aside aria-hidden="true" className="absolute top-[43%] right-[calc(50%+295px)] hidden w-37 -rotate-9 text-center text-rose lg:block">
           <p className="whitespace-pre-line font-note text-[32px] leading-[.86]">{BOOTH.aside}</p>
           <svg viewBox="0 0 94 38" className="mt-3 ml-14 w-23 rotate-9" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4c18 30 57 35 86 15m-14-2 14 2-6 12" /></svg>
@@ -1311,9 +1311,9 @@ function App() {
 
         <section
           aria-label={BOOTH.brand}
-          className={`flex w-full min-h-0 flex-col overflow-hidden bg-paper max-md:max-w-none max-md:min-h-[100dvh] max-md:h-[100dvh] max-md:max-h-none max-md:rounded-none max-md:border-0 max-md:shadow-none md:max-w-[540px] md:rounded-[21px] md:border-[1.5px] md:border-ink md:shadow-[6px_7px_0_#ead1d1] md:h-[clamp(520px,calc(100dvh-7.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)),820px)] md:max-h-[min(820px,calc(100dvh-7rem))] lg:max-w-[680px] xl:h-[clamp(540px,calc(100dvh-10rem),820px)] ${wideBoothStage ? 'xl:max-w-4xl xl:max-h-[min(820px,calc(100dvh-7rem))]' : 'xl:max-w-[520px] xl:max-h-[746px]'}`}
+          className={`flex w-full min-h-0 flex-col overflow-hidden bg-paper max-md:max-w-none max-md:min-h-[100dvh] max-md:h-[100dvh] max-md:max-h-none max-md:rounded-none max-md:border-0 max-md:shadow-none md:max-w-[560px] md:rounded-[21px] md:border-[1.5px] md:border-ink md:shadow-[6px_7px_0_#ead1d1] md:h-[clamp(520px,calc(100dvh-7rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)),820px)] md:max-h-[min(820px,calc(100dvh-6.75rem))] lg:max-w-[640px] xl:h-[clamp(540px,calc(100dvh-10rem),820px)] ${wideBoothStage ? 'xl:max-w-4xl xl:max-h-[min(820px,calc(100dvh-7rem))]' : 'xl:max-w-[520px] xl:max-h-[746px]'}`}
         >
-          <div className="grid h-10 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b-[1.5px] border-ink bg-petal px-3 sm:h-12 sm:px-4">
+          <div className="grid h-10 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b-[1.5px] border-ink bg-petal px-3 max-md:h-9 md:h-12 md:px-4">
             <div className="flex gap-1.5" aria-hidden="true">
               {['bg-[#d97f9b]', 'bg-paper', 'bg-[#afcbb9]'].map(color => <span key={color} className={`size-2 rounded-full border border-ink ${color}`} />)}
             </div>
@@ -1332,42 +1332,42 @@ function App() {
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-x-0 bottom-0 h-[min(5.25rem,17%)] border-t border-[#91a8b6] bg-[#bfd3df] sm:h-[min(5.75rem,15%)]"
               />
-              <div className="stage-safe-x relative z-10 mx-auto flex w-full min-h-0 flex-1 flex-col items-center justify-center gap-3 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] md:gap-4 md:px-5 md:py-4 md:pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
-                <p className="flex shrink-0 items-center gap-2.5 text-center font-mono text-sm font-medium tracking-[.10em] text-[#364b58]">
+              <div className="stage-safe-x relative z-10 mx-auto flex w-full min-h-0 flex-1 flex-col items-center justify-center gap-3 max-md:gap-3.5 max-md:py-2 max-md:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] md:gap-4 md:px-5 md:py-4 md:pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
+                <p className="flex shrink-0 items-center gap-2.5 text-center font-mono text-[15px] font-medium tracking-[.10em] text-[#364b58] max-md:px-1 md:text-sm">
                   <span aria-hidden="true">✦</span>
                   {BOOTH.marquee}
                   <span aria-hidden="true">✦</span>
                 </p>
                 <BoothArt
                   nameplate={keepsake.nameplate}
-                  className="z-10 block h-auto w-full max-w-[min(100%,420px)] max-h-[min(36dvh,280px)] shrink-0 overflow-visible sm:max-h-[min(40dvh,320px)]"
+                  className="z-10 block h-auto w-full max-w-[min(100%,420px)] max-h-[min(42dvh,310px)] shrink-0 overflow-visible max-md:max-w-[min(100%,400px)] md:max-h-[min(40dvh,320px)]"
                 />
-                <button
-                  ref={start}
-                  type="button"
-                  onClick={begin}
-                  className={`group relative flex h-12 w-full max-w-[13rem] shrink-0 items-center justify-center rounded-md border-[1.5px] border-ink bg-paper px-10 text-ink shadow-[3px_4px_0_#32272b] transition-[translate,box-shadow,background-color] hover:-translate-y-0.5 hover:bg-[#fff9ed] active:translate-y-0.5 active:shadow-[1px_1px_0_#32272b] sm:h-13 sm:max-w-[14rem] ${tapBtn}`}
-                >
-                  <span
-                    className="indicator absolute top-1/2 left-4 size-2.5 -translate-y-1/2 rounded-full border border-ink"
-                    aria-hidden="true"
-                  />
-                  <span className="font-mono text-base font-semibold tracking-[.18em]">{BOOTH.ui.start}</span>
-                  <span className="absolute top-1/2 right-4 -translate-y-1/2 transition-transform group-hover:translate-x-0.5">
-                    <Arrow />
-                  </span>
-                </button>
-                <p className="shrink-0 text-center font-mono text-sm text-[#344957]">{BOOTH.ui.intro}</p>
-                {cameraSelectDevices.length > 0 && (
-                  <div className="flex w-full max-w-[min(100%,20rem)] shrink-0 justify-center">
+                <div className="mx-auto flex w-full max-w-[320px] flex-col items-center justify-center gap-3">
+                  <button
+                    ref={start}
+                    type="button"
+                    onClick={begin}
+                    className={`group relative flex h-12 w-full shrink-0 items-center justify-center rounded-md border-[1.5px] border-ink bg-paper px-10 text-ink shadow-[3px_4px_0_#32272b] transition-[translate,box-shadow,background-color] hover:-translate-y-0.5 hover:bg-[#fff9ed] active:translate-y-0.5 active:shadow-[1px_1px_0_#32272b] max-md:h-[3.25rem] md:h-13 md:max-w-[14rem] ${tapBtn}`}
+                  >
+                    <span
+                      className="indicator absolute top-1/2 left-4 size-2.5 -translate-y-1/2 rounded-full border border-ink"
+                      aria-hidden="true"
+                    />
+                    <span className="font-mono text-base font-semibold tracking-[.18em] max-md:text-[17px]">{BOOTH.ui.start}</span>
+                    <span className="absolute top-1/2 right-4 -translate-y-1/2 transition-transform group-hover:translate-x-0.5">
+                      <Arrow />
+                    </span>
+                  </button>
+                  <p className="w-full shrink-0 text-center font-mono text-sm leading-snug text-[#344957] max-md:text-[15px]">{BOOTH.ui.intro}</p>
+                  {cameraSelectDevices.length > 0 && (
                     <CameraSelect
                       devices={cameraSelectDevices}
                       value={selectedDeviceId}
                       onChange={selectCameraDevice}
                       variant="intro"
                     />
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             </div>
           )}
