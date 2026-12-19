@@ -1199,10 +1199,6 @@ function App() {
 
   const keepsakePhotos = displayPhotosForTemplate(activeTemplate, sessionPhotos)
   const cameraSelectDevices = videoInputsForCameraSelect(videoDevices, selectedDeviceId)
-  const customizePreviewMaxWidth =
-    activeTemplate.layout === 'collage'
-      ? 'w-full max-w-[12.75rem] sm:max-w-[14rem]'
-      : 'w-full max-w-[11.25rem] sm:max-w-[12.5rem]'
   const printStripWidth =
     activeTemplate.layout === 'collage'
       ? 'w-[clamp(104px,calc((100dvh-290px)*0.38),200px)] sm:w-[clamp(140px,calc((100dvh-355px)*0.48),200px)]'
@@ -1434,32 +1430,40 @@ function App() {
             <div
               ref={customizePanel}
               tabIndex={-1}
-              className="grain relative isolate flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto bg-[#efe6dc] px-5 py-6 outline-none sm:gap-6 sm:overflow-hidden sm:px-8 sm:py-8"
+              className="grain relative isolate flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto bg-[#efe6dc] px-5 py-6 outline-none sm:gap-6 sm:px-8 sm:py-8"
             >
               <header className="shrink-0 text-center md:text-left">
                 <h2 className="font-display text-xl leading-tight sm:text-2xl">{BOOTH.ui.customizeTitle}</h2>
                 <p className="mt-1 font-mono text-[10px] tracking-[.08em] text-muted sm:text-xs">{BOOTH.ui.customizeHint}</p>
               </header>
 
-              <div className="grid min-h-0 flex-1 gap-6 md:grid-cols-[260px_minmax(0,1fr)] md:items-start md:gap-8">
-                <div className="flex min-h-0 items-center justify-center md:sticky md:top-0 md:self-start">
+              <div className="grid min-h-0 flex-1 gap-6 md:grid-cols-[minmax(0,260px)_minmax(0,1fr)] md:items-start md:gap-8">
+                <div className="flex w-full items-center justify-center md:justify-center">
                   <div
-                    className="flex w-full max-w-md items-center justify-center overflow-hidden rounded-xl border border-ink/10 bg-ink/[0.035] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] sm:p-5 md:max-w-none md:min-h-[min(62dvh,480px)] md:p-5"
+                    className="flex w-full max-w-[260px] items-center justify-center rounded-xl border border-ink/10 bg-ink/[0.035] px-4 py-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] sm:px-5 sm:py-6"
                     aria-label="Photo strip preview"
                   >
-                    <div className={`mx-auto max-h-full min-h-0 shrink-0 overflow-hidden ${customizePreviewMaxWidth}`}>
-                      <KeepsakeFrame
-                        date={date}
-                        photos={keepsakePhotos}
-                        caption={keepsake.stripCaption}
-                        template={activeTemplate}
-                        filmFilter={filmFilter}
-                      />
+                    <div className="flex max-h-[min(340px,55vh)] w-auto max-w-full items-center justify-center overflow-visible">
+                      <div
+                        className={
+                          activeTemplate.layout === 'collage'
+                            ? 'h-auto w-[10.5rem] max-w-full shrink-0 sm:w-[11rem]'
+                            : 'h-auto w-[9rem] max-w-full shrink-0 object-contain sm:w-[9.5rem]'
+                        }
+                      >
+                        <KeepsakeFrame
+                          date={date}
+                          photos={keepsakePhotos}
+                          caption={keepsake.stripCaption}
+                          template={activeTemplate}
+                          filmFilter={filmFilter}
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                <div className="grid w-full shrink-0 gap-6 md:min-h-0 md:overflow-y-auto md:pr-0.5">
+                <div className="grid w-full shrink-0 gap-6 md:min-h-0 md:max-h-full md:overflow-y-auto md:pr-0.5">
                   <TemplatePicker
                     selectedId={templateId}
                     onSelect={id => selectTemplate(id, { resetCaption: true })}
@@ -1515,7 +1519,7 @@ function App() {
           </div>}
 
           {stage === 'reveal' && (
-            <div className="grain relative isolate flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto bg-[#f8dce4] px-5 py-6 sm:gap-6 sm:px-8 sm:py-8">
+            <div className="grain relative isolate flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-[#f8dce4] px-5 py-5 sm:gap-5 sm:overflow-hidden sm:px-8 sm:py-6">
               <header className="grid shrink-0 justify-items-center gap-3 text-center">
                 <p className="font-mono text-xs tracking-[.085em] text-muted sm:text-sm">{BOOTH.ui.reveal}</p>
                 <button
@@ -1586,31 +1590,31 @@ function App() {
                   </div>
                 </div>
               ) : (
-                <div className="mx-auto flex w-full max-w-lg min-h-0 flex-1 flex-col">
+                <div className="mx-auto w-full max-w-lg shrink-0">
                   <div
-                    className="relative mt-2 w-full overflow-hidden rounded-xl border border-ink/10 bg-ink/[0.04] px-5 py-8 sm:mt-4 sm:px-7 sm:py-10"
+                    className="relative mt-1 flex min-h-[320px] w-full items-center justify-center overflow-visible rounded-xl border border-ink/10 bg-ink/[0.04] px-6 py-8 sm:mt-2 sm:min-h-[340px] sm:px-6 sm:py-8"
                     aria-label="Keepsake cards"
                   >
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute top-4 left-4 text-base text-rose sm:top-5 sm:left-5 sm:text-lg"
+                      className="pointer-events-none absolute top-5 left-5 text-base text-rose sm:text-lg"
                     >
                       ✧
                     </div>
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute right-4 bottom-4 text-base text-rose sm:right-5 sm:bottom-5 sm:text-lg"
+                      className="pointer-events-none absolute right-5 bottom-5 text-base text-rose sm:text-lg"
                     >
                       ✦
                     </div>
-                    <div className="relative mx-auto h-[15.5rem] w-full max-w-[16rem] sm:h-[17.5rem] sm:max-w-[18rem]">
+                    <div className="relative h-[17rem] w-[18rem] max-w-full sm:h-[18rem] sm:w-[19rem]">
                       <button
                         ref={reveal}
                         type="button"
                         aria-label="Bring photo strip forward"
                         aria-pressed={front === 'strip'}
                         onClick={() => bringFront('strip')}
-                        className={`absolute top-1/2 left-1/2 w-[min(46%,9.75rem)] max-w-[9.75rem] text-left transition-transform duration-550 ease-spring ${tapBtn} ${front === 'strip' ? 'z-20 -translate-x-[58%] -translate-y-[56%] -rotate-6' : 'z-10 -translate-x-[62%] -translate-y-[48%] -rotate-10 scale-[0.95]'}`}
+                        className={`absolute top-1/2 left-0 w-[6.75rem] origin-center -translate-y-1/2 text-left transition-transform duration-550 ease-spring sm:w-[7.25rem] ${tapBtn} ${front === 'strip' ? 'z-20 -translate-x-0 -rotate-6' : 'z-10 -translate-x-1 -rotate-9 scale-[0.94]'}`}
                       >
                         <KeepsakeFrame
                           date={date}
@@ -1625,12 +1629,12 @@ function App() {
                         aria-label="Bring handwritten note forward"
                         aria-pressed={front === 'note'}
                         onClick={() => bringFront('note')}
-                        className={`grain absolute top-1/2 left-1/2 flex w-[min(44%,9.25rem)] max-w-[9.25rem] flex-col items-start rounded-[2px] border-[1.5px] border-ink bg-paper px-2.5 py-3 text-left shadow-[4px_5px_0_#33262b25] transition-transform duration-550 ease-spring sm:px-3 ${tapBtn} ${front === 'note' ? 'z-20 -translate-x-[8%] -translate-y-[48%] rotate-5' : 'z-10 translate-x-[6%] -translate-y-[54%] rotate-9 scale-[0.96]'}`}
+                        className={`grain absolute top-1/2 right-0 flex w-[6.75rem] -translate-y-1/2 flex-col items-start rounded-[2px] border-[1.5px] border-ink bg-paper px-2 py-2.5 text-left shadow-[4px_5px_0_#33262b25] transition-transform duration-550 ease-spring sm:w-[7.25rem] sm:px-2.5 sm:py-3 ${tapBtn} ${front === 'note' ? 'z-20 translate-x-0 rotate-5' : 'z-10 translate-x-1 rotate-8 scale-[0.94]'}`}
                       >
-                        <Heart className="mb-1 size-3.5 text-rose sm:size-4" />
-                        <span className="font-note text-lg leading-none text-rose sm:text-xl">{keepsake.noteTo}</span>
-                        <span className="my-1 line-clamp-4 block font-note text-sm leading-snug text-ink sm:text-base">{keepsake.noteBody}</span>
-                        <span className="font-note text-sm text-rose sm:text-base">{keepsake.noteFrom}</span>
+                        <Heart className="mb-1 size-3 text-rose sm:size-3.5" />
+                        <span className="font-note text-base leading-none text-rose sm:text-lg">{keepsake.noteTo}</span>
+                        <span className="my-1 block font-note text-[13px] leading-snug text-ink sm:text-sm">{keepsake.noteBody}</span>
+                        <span className="font-note text-xs text-rose sm:text-sm">{keepsake.noteFrom}</span>
                       </button>
                     </div>
                   </div>
