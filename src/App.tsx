@@ -161,7 +161,7 @@ function CameraSelect({
     variant === 'dark'
       ? 'border-paper/35 bg-[#1a191c]/85 text-paper backdrop-blur-sm'
       : variant === 'intro'
-        ? 'mt-0.5 max-w-[15.5rem] border-ink/15 bg-paper/65 text-[#4a5f6d]'
+        ? 'w-full max-w-[15.5rem] border-ink/15 bg-paper/65 text-[#4a5f6d]'
         : 'border-ink/25 bg-paper/90 text-ink backdrop-blur-sm'
 
   const pad = variant === 'intro' ? 'gap-1.5 rounded-full px-2 py-1' : 'gap-2 rounded-md px-2.5 py-1.5'
@@ -507,10 +507,10 @@ function TemplatePicker({
   }
 
   return (
-    <div className="grid w-full max-w-[min(100%,19rem)] justify-items-center gap-1">
+    <div className="grid w-full justify-items-center gap-1.5">
       <span className={labelClass}>{BOOTH.ui.templateLabel}</span>
       <div
-        className="flex w-full gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex w-full max-w-[19rem] justify-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         role="listbox"
         aria-label={BOOTH.ui.templateLabel}
       >
@@ -1297,25 +1297,48 @@ function App() {
             <span aria-label={`Step ${states.indexOf(stage) + 1} of 5`} className="justify-self-end font-mono text-xs tabular-nums text-muted sm:text-sm">0{states.indexOf(stage) + 1}<span aria-hidden="true"> / 05</span></span>
           </div>
 
-          {stage === 'intro' && <div className="grain relative isolate flex min-h-0 flex-1 flex-col items-center bg-skybooth px-4 pt-5 pb-4 sm:pt-7 sm:pb-6">
-            <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[24%] border-t border-[#91a8b6] bg-[#bfd3df]" />
-            <p className="relative z-10 flex items-center gap-2.5 font-mono text-sm font-medium tracking-[.10em] text-[#364b58]"><span aria-hidden="true">✦</span>{BOOTH.marquee}<span aria-hidden="true">✦</span></p>
-            <div className="relative z-10 flex min-h-0 w-full max-w-[420px] flex-1 items-center py-0.5">
-              <BoothArt nameplate={keepsake.nameplate} />
+          {stage === 'intro' && (
+            <div className="grain relative isolate flex min-h-0 flex-1 flex-col items-center overflow-y-auto overscroll-y-contain scroll-touch bg-skybooth px-4 pt-4 pb-5 sm:pt-7 sm:pb-6">
+              <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-[24%] border-t border-[#91a8b6] bg-[#bfd3df]" />
+              <p className="relative z-10 flex shrink-0 items-center gap-2.5 font-mono text-sm font-medium tracking-[.10em] text-[#364b58]">
+                <span aria-hidden="true">✦</span>
+                {BOOTH.marquee}
+                <span aria-hidden="true">✦</span>
+              </p>
+              <div className="relative z-10 flex min-h-[8rem] w-full max-w-[420px] flex-1 items-center justify-center py-1 max-sm:max-h-[36dvh] sm:min-h-[12rem]">
+                <BoothArt nameplate={keepsake.nameplate} />
+              </div>
+              <div className="relative z-10 mx-auto flex w-full max-w-[min(100%,20rem)] shrink-0 flex-col items-center justify-center gap-3 pt-1 sm:gap-3.5">
+                <button
+                  ref={start}
+                  type="button"
+                  onClick={begin}
+                  className={`group relative mx-auto flex h-12 w-full max-w-[13rem] items-center justify-center rounded-md border-[1.5px] border-ink bg-paper px-10 text-ink shadow-[3px_4px_0_#32272b] transition-[translate,box-shadow,background-color] hover:-translate-y-0.5 hover:bg-[#fff9ed] active:translate-y-0.5 active:shadow-[1px_1px_0_#32272b] sm:h-13 sm:max-w-[14rem] ${tapBtn}`}
+                >
+                  <span
+                    className="indicator absolute top-1/2 left-4 size-2.5 -translate-y-1/2 rounded-full border border-ink"
+                    aria-hidden="true"
+                  />
+                  <span className="font-mono text-base font-semibold tracking-[.18em]">{BOOTH.ui.start}</span>
+                  <span className="absolute top-1/2 right-4 -translate-y-1/2 transition-transform group-hover:translate-x-0.5">
+                    <Arrow />
+                  </span>
+                </button>
+                <p className="text-center font-mono text-sm text-[#344957]">{BOOTH.ui.intro}</p>
+                <div className="flex w-full flex-col items-center gap-2.5">
+                  <TemplatePicker selectedId={templateId} onSelect={selectTemplate} />
+                  {cameraSelectDevices.length > 0 && (
+                    <CameraSelect
+                      devices={cameraSelectDevices}
+                      value={selectedDeviceId}
+                      onChange={selectCameraDevice}
+                      variant="intro"
+                    />
+                  )}
+                </div>
+              </div>
             </div>
-            <div className="relative z-10 grid shrink-0 justify-items-center gap-2 sm:gap-3">
-              <button ref={start} type="button" onClick={begin} className={`group grid h-12 w-51 grid-cols-[1fr_auto_1fr] items-center rounded-md border-[1.5px] border-ink bg-paper px-4 text-ink shadow-[3px_4px_0_#32272b] transition-[translate,box-shadow,background-color] hover:-translate-y-0.5 hover:bg-[#fff9ed] active:translate-y-0.5 active:shadow-[1px_1px_0_#32272b] sm:h-13 sm:w-55 ${tapBtn}`}>
-                <span className="indicator size-2.5 rounded-full border border-ink" aria-hidden="true" />
-                <span className="font-mono text-base font-semibold tracking-[.18em]">{BOOTH.ui.start}</span>
-                <span className="justify-self-end transition-transform group-hover:translate-x-0.5"><Arrow /></span>
-              </button>
-              <p className="font-mono text-sm text-[#344957]">{BOOTH.ui.intro}</p>
-              <TemplatePicker selectedId={templateId} onSelect={selectTemplate} />
-              {cameraSelectDevices.length > 0 && (
-                <CameraSelect devices={cameraSelectDevices} value={selectedDeviceId} onChange={selectCameraDevice} variant="intro" />
-              )}
-            </div>
-          </div>}
+          )}
 
           {stage === 'capture' && cameraFallback && <div ref={capture} tabIndex={-1} className="grain relative isolate flex min-h-0 flex-1 flex-col items-center justify-center gap-5 bg-[#222025] px-6 text-paper outline-none">
             <div className="relative z-10 grid max-w-sm justify-items-center gap-3 text-center">
@@ -1447,9 +1470,9 @@ function App() {
                 <p className="mt-0.5 font-mono text-[10px] tracking-[.08em] text-muted sm:text-xs">{BOOTH.ui.customizeHint}</p>
               </header>
 
-              <div className="min-h-0 flex-1 overflow-hidden">
-                <div className="flex h-full min-h-0 flex-col gap-4 md:flex-row md:items-center md:gap-6">
-                  <div className="flex w-full shrink-0 justify-center md:w-[240px] md:shrink-0">
+              <div className="min-h-0 flex-1 max-md:scroll-touch md:overflow-hidden">
+                <div className="flex min-h-0 flex-col gap-4 md:h-full md:flex-row md:items-start md:gap-8">
+                  <div className="flex w-full shrink-0 justify-center md:w-[min(260px,32%)] md:shrink-0 md:pt-1">
                     <div
                       className="flex w-full max-w-[240px] items-center justify-center rounded-xl border border-ink/10 bg-ink/[0.035] px-3 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] sm:px-4 sm:py-4"
                       aria-label="Photo strip preview"
@@ -1474,7 +1497,7 @@ function App() {
                     </div>
                   </div>
 
-                  <div className="grid min-h-0 w-full flex-1 gap-3.5 overflow-hidden md:gap-4">
+                  <div className="grid min-h-0 w-full min-w-0 flex-1 gap-3.5 pb-1 md:gap-4 md:overflow-y-auto md:overscroll-y-contain md:pr-1 md:scroll-touch">
                     <TemplatePicker
                       selectedId={templateId}
                       onSelect={id => selectTemplate(id, { resetCaption: true })}

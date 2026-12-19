@@ -64,6 +64,12 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+@utility scroll-touch {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
 @layer base {
   html,
   body {
