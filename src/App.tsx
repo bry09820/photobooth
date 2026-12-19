@@ -11,15 +11,15 @@ import {
   isInAppSocialBrowser,
   isVirtualCameraDevice,
   listVideoInputs,
-  openExactCameraStream,
+  hasUsableCameraDeviceId,
+  openCameraStream,
   pickPreferredVideoDeviceId,
-  requirePhysicalDeviceId,
+  prepareCameraDeviceId,
   getPhotoboothTemplate,
   PHOTOBOOTH_TEMPLATES,
   type PhotoboothTemplate,
   readFilesAsDataUrls,
   renderKeepsakeToPng,
-  resolveCameraDeviceId,
   shareOrDownloadPng,
   stopMediaStream,
   streamUsesFrontCamera,
@@ -789,6 +789,10 @@ function App() {
 
   useEffect(() => () => releaseCamera(), [])
 
+  useEffect(() => {
+    if (cameraFallback) releaseCamera()
+  }, [cameraFallback])
+
   function showToast(message: string, variant: 'success' | 'error' = 'success') {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
     setToast({ message, variant })
@@ -859,20 +863,26 @@ function App() {
 
       let targetDeviceId: string
       try {
-        const resolved = resolveCameraDeviceId(selectedDeviceId, inputs, userPickedDeviceRef.current)
-        targetDeviceId = requirePhysicalDeviceId(resolved, inputs)
+        targetDeviceId = prepareCameraDeviceId(
+          selectedDeviceId,
+          inputs,
+          userPickedDeviceRef.current,
+        )
       } catch (error) {
         if (!cancelled) {
+          console.error('[photobooth] Camera device selection failed:', error)
           setCameraErrorInfo(describeCameraError(error))
           setCameraFallback(true)
         }
         return
       }
 
-      if (selectedDeviceId !== targetDeviceId) setSelectedDeviceId(targetDeviceId)
+      if (targetDeviceId && selectedDeviceId !== targetDeviceId) setSelectedDeviceId(targetDeviceId)
 
       try {
-        const stream = await openExactCameraStream(targetDeviceId)
+        const stream = await openCameraStream(targetDeviceId, {
+          preferExactDevice: userPickedDeviceRef.current && hasUsableCameraDeviceId(targetDeviceId),
+        })
         if (cancelled) {
           stopMediaStream(stream)
           return
@@ -885,23 +895,36 @@ function App() {
 
         if (video) {
           video.srcObject = stream
-          video.setAttribute('playsinline', 'true')
-          await video.play()
+          video.muted = true
+          try {
+            await video.play()
+          } catch (playError) {
+            console.warn('[photobooth] video.play() rejected:', playError)
+          }
           await waitForVideoDimensions(video, 1500)
         }
 
         const activeId = stream.getVideoTracks()[0]?.getSettings().deviceId
-        if (activeId && activeId !== targetDeviceId) {
+        if (
+          hasUsableCameraDeviceId(targetDeviceId) &&
+          activeId &&
+          activeId !== targetDeviceId &&
+          userPickedDeviceRef.current
+        ) {
           stopMediaStream(stream)
           streamRef.current = null
           if (video) video.srcObject = null
           throw new DOMException('Camera opened on a different device than requested.', 'NotReadableError')
         }
 
+        const refreshedInputs = await listVideoInputs()
+        if (!cancelled) setVideoDevices(refreshedInputs)
+
         setStreamError(null)
         setCameraReady(true)
       } catch (error) {
         if (cancelled) return
+        console.error('[photobooth] Camera start failed:', error)
         const info = describeCameraError(error)
         if (!hadLiveStream) {
           setCameraErrorInfo(info)

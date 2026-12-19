@@ -188,40 +188,130 @@ export function cameraConstraintsForDevice(deviceId: string): MediaStreamConstra
   }
 }
 
-export function requirePhysicalDeviceId(deviceId: string, inputs: MediaDeviceInfo[]): string {
-  const preferred = pickPreferredVideoDeviceId(inputs)
-  const resolved = deviceId || preferred
-  if (!resolved) {
-    throw new DOMException('No physical camera is available.', 'NotFoundError')
-  }
+export function hasUsableCameraDeviceId(deviceId: string | undefined | null): deviceId is string {
+  return Boolean(deviceId?.trim())
+}
+
+/** Resolve a camera id for getUserMedia without failing when labels/ids are not enumerated yet. */
+export function prepareCameraDeviceId(
+  requestedId: string,
+  inputs: MediaDeviceInfo[],
+  userExplicitPick: boolean,
+): string {
+  const resolved = resolveCameraDeviceId(requestedId, inputs, userExplicitPick)
+  if (!hasUsableCameraDeviceId(resolved)) return ''
 
   const device = inputs.find(entry => entry.deviceId === resolved)
   if (!device) {
-    if (preferred) return preferred
-    throw new DOMException('The selected camera is no longer available.', 'NotFoundError')
+    const preferred = pickPreferredVideoDeviceId(inputs)
+    return hasUsableCameraDeviceId(preferred) ? preferred : ''
   }
 
   if (isVirtualCameraDevice(device)) {
-    throw new DOMException('Virtual cameras (DroidCam, OBS, etc.) are blocked. Choose a built-in webcam.', 'NotAllowedError')
+    if (userExplicitPick) {
+      throw new DOMException(
+        'Virtual cameras (DroidCam, OBS, etc.) are blocked. Choose a built-in webcam.',
+        'NotAllowedError',
+      )
+    }
+    const preferred = pickPreferredVideoDeviceId(inputs)
+    return hasUsableCameraDeviceId(preferred) ? preferred : ''
   }
 
-  return device.deviceId
+  return resolved
 }
 
-/** Opens exactly `deviceId` — no fallback to default/virtual cameras. */
-export async function openExactCameraStream(deviceId: string): Promise<MediaStream> {
-  if (!deviceId) throw new DOMException('No camera device selected.', 'NotFoundError')
+/** @deprecated Use {@link prepareCameraDeviceId} — empty ids are valid before permission is granted. */
+export function requirePhysicalDeviceId(deviceId: string, inputs: MediaDeviceInfo[]): string {
+  const id = prepareCameraDeviceId(deviceId, inputs, Boolean(deviceId))
+  if (!id) {
+    throw new DOMException('No physical camera is available.', 'NotFoundError')
+  }
+  return id
+}
+
+const RETRYABLE_CAMERA_ERROR_NAMES = new Set(['NotFoundError', 'OverconstrainedError'])
+
+function isRetryableCameraError(error: unknown): boolean {
+  return error instanceof DOMException && RETRYABLE_CAMERA_ERROR_NAMES.has(error.name)
+}
+
+export function formatDomException(error: DOMException): string {
+  const message = error.message.trim()
+  return message ? `${error.name}: ${message}` : error.name
+}
+
+/**
+ * Request camera access with progressively looser constraints when the browser
+ * cannot satisfy device/size/facing requirements.
+ */
+export async function openCameraStream(
+  deviceId?: string,
+  options?: { preferExactDevice?: boolean },
+): Promise<MediaStream> {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new DOMException('Camera API is not available.', 'NotSupportedError')
   }
 
-  return navigator.mediaDevices.getUserMedia({
-    video: {
-      deviceId: { exact: deviceId },
-      ...FLEX_VIDEO_SIZE,
-    },
-    audio: false,
+  const attempts: MediaStreamConstraints[] = []
+
+  if (hasUsableCameraDeviceId(deviceId)) {
+    if (options?.preferExactDevice) {
+      attempts.push({
+        video: { deviceId: { exact: deviceId }, ...FLEX_VIDEO_SIZE },
+        audio: false,
+      })
+    }
+    attempts.push({
+      video: { deviceId: { ideal: deviceId }, ...FLEX_VIDEO_SIZE },
+      audio: false,
+    })
+    attempts.push({ video: { deviceId: { ideal: deviceId } }, audio: false })
+  }
+
+  attempts.push({ video: { facingMode: 'user' }, audio: false })
+  attempts.push({ video: true, audio: false })
+
+  let lastError: unknown
+  for (const constraints of attempts) {
+    try {
+      return await navigator.mediaDevices.getUserMedia(constraints)
+    } catch (error) {
+      lastError = error
+      if (isRetryableCameraError(error)) continue
+      throw error
+    }
+  }
+
+  if (lastError instanceof DOMException) throw lastError
+  throw new DOMException('No camera was found.', 'NotFoundError')
+}
+
+/** Opens the requested device when possible, with constraint fallbacks for mobile/desktop quirks. */
+export async function openExactCameraStream(deviceId: string): Promise<MediaStream> {
+  return openCameraStream(hasUsableCameraDeviceId(deviceId) ? deviceId : undefined, {
+    preferExactDevice: hasUsableCameraDeviceId(deviceId),
   })
+}
+
+function cameraErrorHint(error: unknown, inputsKnown: boolean): string {
+  if (error instanceof DOMException) {
+    if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
+      return 'In browser settings, allow camera access for this site, then refresh.'
+    }
+    if (error.name === 'NotFoundError') {
+      return inputsKnown
+        ? 'Plug in a webcam or use Upload 3 photos / sample keepsakes below.'
+        : 'Use Upload 3 photos or sample keepsakes below.'
+    }
+    if (error.name === 'NotReadableError' || error.name === 'TrackStartError') {
+      return 'Close other apps using the camera (Zoom, DroidCam, etc.) and try again.'
+    }
+    if (error.name === 'OverconstrainedError') {
+      return 'Pick a different camera from the list, or restart the booth.'
+    }
+  }
+  return 'Reload in Safari or Chrome over HTTPS, or use the upload fallback.'
 }
 
 export function describeCameraError(error: unknown): CameraErrorInfo {
@@ -240,44 +330,25 @@ export function describeCameraError(error: unknown): CameraErrorInfo {
   }
 
   const inputsKnown = typeof navigator.mediaDevices.enumerateDevices === 'function'
-  if (error === 'no-device' || (error instanceof DOMException && error.name === 'NotFoundError')) {
+
+  if (error === 'no-device') {
     return {
-      reason: 'No camera was found on this device.',
-      hint: inputsKnown
-        ? 'Plug in a webcam or use Upload 3 photos / sample keepsakes below.'
-        : 'Use Upload 3 photos or sample keepsakes below.',
+      reason: 'NotFoundError: No camera device available',
+      hint: cameraErrorHint(new DOMException('', 'NotFoundError'), inputsKnown),
     }
   }
 
   if (error instanceof DOMException) {
-    if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
-      return {
-        reason: 'Camera permission was blocked.',
-        hint: 'In browser settings, allow camera access for this site, then refresh.',
-      }
-    }
-    if (error.name === 'NotReadableError' || error.name === 'TrackStartError') {
-      return {
-        reason: 'The camera is in use by another app or could not start.',
-        hint: 'Close other apps using the camera (Zoom, DroidCam, etc.) and try again.',
-      }
-    }
-    if (error.name === 'OverconstrainedError') {
-      return {
-        reason: 'The selected camera could not match the requested settings.',
-        hint: 'Pick a different camera from the list, or restart the booth.',
-      }
-    }
     return {
-      reason: error.message || `Camera error (${error.name}).`,
-      hint: 'Reload in Safari or Chrome over HTTPS, or use the upload fallback.',
+      reason: formatDomException(error),
+      hint: cameraErrorHint(error, inputsKnown),
     }
   }
 
   if (error instanceof Error && error.message) {
     return {
       reason: error.message,
-      hint: 'Reload in Safari or Chrome over HTTPS, or use the upload fallback.',
+      hint: cameraErrorHint(error, inputsKnown),
     }
   }
 
